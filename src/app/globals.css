@@ -1,0 +1,287 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-income: var(--income);
+  --color-expense: var(--expense);
+  --color-savings: var(--savings);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* ---------- YOCA DARK (default identity: dark navy + cyan/teal) ---------- */
+:root {
+  --radius: 0.75rem;
+  --background: oklch(0.165 0.02 252);
+  --foreground: oklch(0.93 0.01 230);
+  --card: oklch(0.205 0.022 252);
+  --card-foreground: oklch(0.93 0.01 230);
+  --popover: oklch(0.19 0.022 252);
+  --popover-foreground: oklch(0.93 0.01 230);
+  --primary: oklch(0.79 0.125 192);
+  --primary-foreground: oklch(0.16 0.03 240);
+  --secondary: oklch(0.26 0.028 250);
+  --secondary-foreground: oklch(0.88 0.015 230);
+  --muted: oklch(0.25 0.024 250);
+  --muted-foreground: oklch(0.67 0.02 240);
+  --accent: oklch(0.28 0.045 200);
+  --accent-foreground: oklch(0.89 0.06 192);
+  --destructive: oklch(0.62 0.2 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.75 0.12 192);
+  --income: oklch(0.77 0.15 162);
+  --expense: oklch(0.67 0.185 22);
+  --savings: oklch(0.82 0.145 85);
+  --chart-1: oklch(0.79 0.125 192);
+  --chart-2: oklch(0.72 0.12 175);
+  --chart-3: oklch(0.75 0.15 162);
+  --chart-4: oklch(0.82 0.145 85);
+  --chart-5: oklch(0.68 0.185 22);
+  --sidebar: oklch(0.145 0.018 254);
+  --sidebar-foreground: oklch(0.88 0.015 230);
+  --sidebar-primary: oklch(0.79 0.125 192);
+  --sidebar-primary-foreground: oklch(0.16 0.03 240);
+  --sidebar-accent: oklch(0.24 0.03 230);
+  --sidebar-accent-foreground: oklch(0.93 0.01 230);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.75 0.12 192);
+}
+
+.dark {
+  --background: oklch(0.165 0.02 252);
+  --foreground: oklch(0.93 0.01 230);
+  --card: oklch(0.205 0.022 252);
+  --card-foreground: oklch(0.93 0.01 230);
+  --popover: oklch(0.19 0.022 252);
+  --popover-foreground: oklch(0.93 0.01 230);
+  --primary: oklch(0.79 0.125 192);
+  --primary-foreground: oklch(0.16 0.03 240);
+  --secondary: oklch(0.26 0.028 250);
+  --secondary-foreground: oklch(0.88 0.015 230);
+  --muted: oklch(0.25 0.024 250);
+  --muted-foreground: oklch(0.67 0.02 240);
+  --accent: oklch(0.28 0.045 200);
+  --accent-foreground: oklch(0.89 0.06 192);
+  --destructive: oklch(0.62 0.2 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.75 0.12 192);
+  --income: oklch(0.77 0.15 162);
+  --expense: oklch(0.67 0.185 22);
+  --savings: oklch(0.82 0.145 85);
+  --chart-1: oklch(0.79 0.125 192);
+  --chart-2: oklch(0.72 0.12 175);
+  --chart-3: oklch(0.75 0.15 162);
+  --chart-4: oklch(0.82 0.145 85);
+  --chart-5: oklch(0.68 0.185 22);
+  --sidebar: oklch(0.145 0.018 254);
+  --sidebar-foreground: oklch(0.88 0.015 230);
+  --sidebar-primary: oklch(0.79 0.125 192);
+  --sidebar-primary-foreground: oklch(0.16 0.03 240);
+  --sidebar-accent: oklch(0.24 0.03 230);
+  --sidebar-accent-foreground: oklch(0.93 0.01 230);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.75 0.12 192);
+}
+
+/* ---------- YOCA LIGHT ---------- */
+.light {
+  --background: oklch(0.972 0.005 230);
+  --foreground: oklch(0.22 0.03 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.03 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0.03 250);
+  --primary: oklch(0.58 0.11 195);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.94 0.012 230);
+  --secondary-foreground: oklch(0.28 0.03 250);
+  --muted: oklch(0.95 0.01 230);
+  --muted-foreground: oklch(0.5 0.02 245);
+  --accent: oklch(0.92 0.03 200);
+  --accent-foreground: oklch(0.3 0.06 195);
+  --destructive: oklch(0.55 0.2 22);
+  --border: oklch(0.88 0.012 235);
+  --input: oklch(0.88 0.012 235);
+  --ring: oklch(0.58 0.11 195);
+  --income: oklch(0.55 0.14 162);
+  --expense: oklch(0.55 0.19 22);
+  --savings: oklch(0.68 0.14 80);
+  --chart-1: oklch(0.58 0.11 195);
+  --chart-2: oklch(0.6 0.11 175);
+  --chart-3: oklch(0.6 0.13 162);
+  --chart-4: oklch(0.72 0.14 80);
+  --chart-5: oklch(0.6 0.18 22);
+  --sidebar: oklch(0.99 0.005 235);
+  --sidebar-foreground: oklch(0.25 0.03 250);
+  --sidebar-primary: oklch(0.58 0.11 195);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.93 0.02 220);
+  --sidebar-accent-foreground: oklch(0.25 0.03 250);
+  --sidebar-border: oklch(0.88 0.012 235);
+  --sidebar-ring: oklch(0.58 0.11 195);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: dark;
+  }
+  html.light {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  ::selection {
+    background: oklch(0.79 0.125 192 / 30%);
+  }
+}
+
+/* ---------- Custom scrollbars ---------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: oklch(0.5 0.04 220 / 45%) transparent;
+}
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: oklch(0.5 0.04 220 / 45%);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.6 0.06 210 / 60%);
+}
+
+/* ---------- YOCA utilities ---------- */
+.yoca-gradient-text {
+  background: linear-gradient(120deg, oklch(0.79 0.125 192), oklch(0.77 0.15 162));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.yoca-card-glow {
+  box-shadow:
+    0 0 0 1px oklch(1 0 0 / 4%) inset,
+    0 12px 32px -16px oklch(0 0 0 / 55%);
+}
+
+.yoca-hero-bg {
+  background:
+    radial-gradient(ellipse 60% 45% at 18% 12%, oklch(0.35 0.08 200 / 55%), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 85% 85%, oklch(0.35 0.07 170 / 40%), transparent 70%),
+    oklch(0.13 0.02 254);
+}
+
+.yoca-grid-pattern {
+  background-image:
+    linear-gradient(oklch(1 0 0 / 3.5%) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(1 0 0 / 3.5%) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.yoca-input-base {
+  @apply w-full rounded-lg border border-input bg-background/60 px-3.5 py-2.5 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground/70 focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+/* Amount / numeric font feature */
+.yoca-numeric {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Native date input dark styling */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.75) sepia(0.4) saturate(3) hue-rotate(150deg);
+  cursor: pointer;
+}
+html.light input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
+}
+
+/* Recharts polish */
+.recharts-cartesian-axis-tick text {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+}
+.recharts-cartesian-grid line {
+  stroke: var(--border);
+}
+.recharts-tooltip-cursor {
+  fill: oklch(1 0 0 / 4%);
+}
+
+@keyframes yoca-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.yoca-fade-up {
+  animation: yoca-fade-up 0.45s cubic-bezier(0.21, 0.47, 0.32, 0.98) both;
+}
+
+@keyframes yoca-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 oklch(0.79 0.125 192 / 45%);
+  }
+  70% {
+    box-shadow: 0 0 0 8px oklch(0.79 0.125 192 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 oklch(0.79 0.125 192 / 0%);
+  }
+}
+.yoca-pulse {
+  animation: yoca-pulse-ring 2.4s ease-out infinite;
+}

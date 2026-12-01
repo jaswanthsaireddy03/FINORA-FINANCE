@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { serializeRecurring } from "@/lib/recurring-helpers";
+
+export const dynamic = "force-dynamic";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const createSchema = z.object({
+  type: z.enum(["INCOME", "EXPENSE"]),
+  amount: z.number().positive("Amount must be greater than zero").max(999_999_999),
+  description: z.string().trim().min(1, "Description is required").max(120),
+  notes: z.string().max(500).nullable().optional(),
+  categoryId: z.string().min(1, "Category is required"),
+  frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
+  startDate: z.string().regex(DATE_RE, "Invalid start date"),
+});
+
+export async function GET() {
+  const auth = await requireUser();
+  if ("response" in auth) return auth.response;
+  const recurrings = await db.recurring.findMany({
+    where: { userId: auth.user.id },
+    include: { category: true },
+    orderBy: { nextRunDate: "asc" },
+  });
+  return NextResponse.json(recurrings.map(serializeRecurring));
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await requireUser();
+  if ("response" in auth) return auth.response;
+
+  try {
+    const parsed = createSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
+    }
+    const { type, amount, description, notes, categoryId, frequency, startDate } = parsed.data;
+
+    const category = await db.category.findFirst({ where: { id: categoryId, userId: auth.user.id, type } });
+    if (!category) {
+      return NextResponse.json({ error: "Invalid category for this transaction type." }, { status: 400 });
+    }
+
+    const recurring = await db.recurring.create({
+      data: {
+        userId: auth.user.id,
+        type,
+        amount,
+        description,
+        notes: notes || null,
+        categoryId,
+        frequency,
+        startDate: new Date(`${startDate}T00:00:00.000Z`),
+        nextRunDate: new Date(`${startDate}T00:00:00.000Z`),
+      },
+      include: { category: true },
+    });
+    return NextResponse.json(serializeRecurring(recurring));
+  } catch (err) {
+    console.error("recurring create error", err);
+    return NextResponse.json({ error: "Could not create the recurring transaction." }, { status: 500 });
+  }
+}

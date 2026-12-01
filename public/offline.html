@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0e1526" />
+  <meta name="robots" content="noindex" />
+  <title>YOCA — Offline</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 32px 20px 28px;
+      background-color: #0e1526;
+      background-image:
+        radial-gradient(900px 480px at 50% -10%, rgba(34, 211, 238, 0.08), transparent 60%),
+        radial-gradient(700px 420px at 85% 110%, rgba(45, 212, 191, 0.06), transparent 60%);
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+    }
+
+    /* ---- decorative atom orbit behind the card ---- */
+    .orbit-deco {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: min(560px, 120vw);
+      height: min(560px, 120vw);
+      transform: translate(-50%, -54%) rotate(12deg);
+      opacity: 0.14;
+      pointer-events: none;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+
+    @keyframes drift {
+      from {
+        transform: translate(-50%, -54%) rotate(8deg) scale(1);
+      }
+      to {
+        transform: translate(-50%, -54%) rotate(16deg) scale(1.05);
+      }
+    }
+
+    /* ---- offline card ---- */
+    .card {
+      position: relative;
+      width: 100%;
+      max-width: 430px;
+      padding: 40px 30px 34px;
+      border-radius: 18px;
+      border: 1px solid rgba(45, 212, 191, 0.16);
+      background: linear-gradient(
+        165deg,
+        rgba(24, 35, 64, 0.55),
+        rgba(14, 21, 38, 0.92) 55%
+      );
+      box-shadow:
+        0 30px 80px -20px rgba(2, 6, 17, 0.9),
+        0 0 0 1px rgba(34, 211, 238, 0.05) inset;
+      text-align: center;
+    }
+
+    .wordmark {
+      display: inline-block;
+      font-size: 1.9rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      line-height: 1;
+      background: linear-gradient(92deg, #22d3ee, #2dd4bf);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: #22d3ee; /* fallback when background-clip is unsupported */
+    }
+
+    .card .wifi-icon {
+      display: block;
+      margin: 26px auto 20px;
+      filter: drop-shadow(0 0 18px rgba(34, 211, 238, 0.25));
+    }
+
+    .card h1 {
+      font-size: clamp(1.35rem, 5vw, 1.6rem);
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: #f1f5f9;
+    }
+
+    .card p {
+      margin: 12px auto 0;
+      max-width: 34ch;
+      font-size: 0.94rem;
+      line-height: 1.65;
+      color: #94a3b8;
+    }
+
+    .card p strong {
+      color: #cbe6ee;
+      font-weight: 600;
+    }
+
+    .sync-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 24px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(45, 212, 191, 0.22);
+      background: rgba(45, 212, 191, 0.08);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #5eead4;
+    }
+
+    .sync-chip .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%,
+      100% {
+        opacity: 0.35;
+        transform: scale(0.85);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    footer {
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: #64748b;
+      text-align: center;
+    }
+
+    @media (max-width: 400px) {
+      .card {
+        padding: 32px 22px 28px;
+      }
+      .card p {
+        max-width: 30ch;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .orbit-deco,
+      .sync-chip .dot {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- subtle atom / orbit decoration -->
+  <svg class="orbit-deco" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="deco-grad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#22d3ee" />
+        <stop offset="1" stop-color="#2dd4bf" />
+      </linearGradient>
+    </defs>
+    <ellipse cx="24" cy="24" rx="20" ry="8.5" stroke="url(#deco-grad)" stroke-width="0.9" transform="rotate(-30 24 24)" />
+    <ellipse cx="24" cy="24" rx="20" ry="8.5" stroke="url(#deco-grad)" stroke-width="0.9" transform="rotate(30 24 24)" />
+    <circle cx="24" cy="24" r="9.5" stroke="url(#deco-grad)" stroke-width="0.9" />
+    <circle cx="41.2" cy="14.2" r="1.4" fill="#2dd4bf" />
+    <circle cx="6.8" cy="33.8" r="1.4" fill="#22d3ee" />
+  </svg>
+
+  <main class="card" role="main">
+    <span class="wordmark">YOCA</span>
+
+    <!-- wifi-off icon -->
+    <svg class="wifi-icon" width="54" height="54" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="wifi-grad" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#22d3ee" />
+          <stop offset="1" stop-color="#2dd4bf" />
+        </linearGradient>
+      </defs>
+      <g stroke="url(#wifi-grad)" stroke-width="1.7" stroke-linecap="round">
+        <path d="M4.4 9.6a13 13 0 0 1 3.2-2.1" />
+        <path d="M19.6 9.6a13 13 0 0 0-6.1-3" />
+        <path d="M7.3 13.1a8 8 0 0 1 2.4-1.5" />
+        <path d="M16.7 13.1a8 8 0 0 0-1.5-1" />
+        <path d="M10.4 16.6a3.6 3.6 0 0 1 3.2 0" />
+        <path d="M12 19.6h.01" stroke-width="2.4" />
+        <path d="M4 4l16 16" stroke-width="1.9" opacity="0.95" />
+      </g>
+    </svg>
+
+    <h1>You&#39;re offline</h1>
+    <p>
+      YOCA can&#39;t reach the server right now. Any transaction you save while offline is safely
+      queued on this device and will sync automatically when you&#39;re back online — nothing is
+      lost or duplicated.
+    </p>
+
+    <span class="sync-chip" aria-hidden="true">
+      <span class="dot"></span>
+      Offline queue active
+    </span>
+  </main>
+
+  <footer>YOCA — Your Money. Your Control.</footer>
+</body>
+</html>

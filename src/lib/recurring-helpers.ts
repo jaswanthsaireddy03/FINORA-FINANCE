@@ -1,0 +1,132 @@
+// Shared recurring-transaction helpers (NOT a route file — route files may only export handlers).
+import { db } from "@/lib/db";
+import type { Recurring } from "@/lib/types";
+import type { Prisma } from "@prisma/client";
+
+type RecurringWithCategory = Prisma.RecurringGetPayload<{ include: { category: true } }>;
+
+export function serializeRecurring(r: RecurringWithCategory): Recurring {
+  return {
+    id: r.id,
+    type: r.type as "INCOME" | "EXPENSE",
+    amount: r.amount,
+    description: r.description,
+    notes: r.notes,
+    categoryId: r.categoryId,
+    category: {
+      id: r.category.id,
+      name: r.category.name,
+      type: r.category.type as "INCOME" | "EXPENSE",
+      color: r.category.color,
+      isCustom: r.category.isCustom,
+    },
+    frequency: r.frequency as Recurring["frequency"],
+    startDate: r.startDate.toISOString(),
+    nextRunDate: r.nextRunDate.toISOString(),
+    lastRunDate: r.lastRunDate?.toISOString() ?? null,
+    isActive: r.isActive,
+  };
+}
+
+export function advanceFrequency(date: Date, frequency: string): Date {
+  const d = new Date(date);
+  switch (frequency) {
+    case "DAILY":
+      d.setUTCDate(d.getUTCDate() + 1);
+      break;
+    case "WEEKLY":
+      d.setUTCDate(d.getUTCDate() + 7);
+      break;
+    case "MONTHLY":
+      d.setUTCMonth(d.getUTCMonth() + 1);
+      break;
+    case "YEARLY":
+      d.setUTCFullYear(d.getUTCFullYear() + 1);
+      break;
+  }
+  return d;
+}
+
+/**
+ * Posts every due occurrence (nextRunDate <= today) for the user's active
+ * recurrings. The [recurringId, date] unique constraint guarantees no duplicates
+ * even if this runs many times per day.
+ */
+export async function processDueRecurrings(userId: string): Promise<{ created: number }> {
+  const now = new Date();
+  const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+  const due = await db.recurring.findMany({
+    where: { userId, isActive: true, nextRunDate: { lte: endOfToday } },
+  });
+
+  let created = 0;
+  for (const r of due) {
+    let next = new Date(Date.UTC(r.nextRunDate.getUTCFullYear(), r.nextRunDate.getUTCMonth(), r.nextRunDate.getUTCDate()));
+    let iterations = 0;
+    let lastPosted: Date | null = null;
+
+    while (next <= endOfToday && iterations < 500) {
+      const exists = await db.transaction.findFirst({ where: { recurringId: r.id, date: next } });
+      if (!exists) {
+        await db.transaction.create({
+          data: {
+            userId,
+            type: r.type,
+            amount: r.amount,
+            description: r.description,
+            notes: r.notes,
+            date: next,
+            categoryId: r.categoryId,
+            recurringId: r.id,
+          },
+        });
+        created++;
+        lastPosted = next;
+        await db.notification.upsert({
+          where: { key: `recurring-posted-${r.id}-${next.toISOString().slice(0, 10)}` },
+          update: {},
+          create: {
+            userId,
+            key: `recurring-posted-${r.id}-${next.toISOString().slice(0, 10)}`,
+            type: "RECURRING",
+            title: "Recurring transaction posted",
+            message: `${r.description} — ${r.type === "INCOME" ? "+" : "-"}${r.amount.toFixed(2)} (${r.frequency.toLowerCase()}).`,
+          },
+        });
+      } else {
+        lastPosted = next;
+      }
+      next = advanceFrequency(next, r.frequency);
+      iterations++;
+    }
+
+    if (next > r.nextRunDate) {
+      await db.recurring.update({
+        where: { id: r.id },
+        data: { nextRunDate: next, ...(lastPosted ? { lastRunDate: lastPosted } : {}) },
+      });
+    }
+  }
+
+  // Upcoming-due reminders (next 3 days)
+  const soonEnd = new Date(endOfToday.getTime() + 3 * 86_400_000);
+  const upcoming = await db.recurring.findMany({
+    where: { userId, isActive: true, nextRunDate: { gt: endOfToday, lte: soonEnd } },
+  });
+  for (const r of upcoming) {
+    const dueKey = r.nextRunDate.toISOString().slice(0, 10);
+    await db.notification.upsert({
+      where: { key: `recurring-due-${r.id}-${dueKey}` },
+      update: {},
+      create: {
+        userId,
+        key: `recurring-due-${r.id}-${dueKey}`,
+        type: "RECURRING",
+        title: "Recurring transaction due soon",
+        message: `${r.description} (${r.type === "INCOME" ? "+" : "-"}${r.amount.toFixed(2)}) is due on ${dueKey}.`,
+      },
+    });
+  }
+
+  return { created };
+}
