@@ -33,9 +33,11 @@ export function DashboardView() {
   const fin = useFin();
 
   return (
-    <div className="space-y-6">
-      {/* ---- Financial summary cards ---- */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-4 sm:space-y-6">
+      {/* ---- Financial summary cards ----
+       * Phones: 2 compact cards per row (1 only on the very narrowest screens
+       * under 380px); tablet/desktop grids exactly as before. */}
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           title="Available Balance"
           icon={Wallet}
@@ -79,7 +81,7 @@ export function DashboardView() {
       </div>
 
       {/* ---- Budget tracker + today's spending ---- */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
         <SectionCard
           icon={PiggyBank}
           title="Monthly Budget Tracker"
@@ -100,7 +102,7 @@ export function DashboardView() {
           ) : (
             <div className="space-y-4">
               <div>
-                <p className="text-3xl font-bold yoca-numeric text-expense">{fin.money(summary?.today.expenses ?? 0)}</p>
+                <p className="text-2xl font-bold yoca-numeric text-expense sm:text-3xl">{fin.money(summary?.today.expenses ?? 0)}</p>
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {summary?.today.transactions ?? 0} transaction{(summary?.today.transactions ?? 0) === 1 ? "" : "s"} recorded today
                 </p>
@@ -127,7 +129,7 @@ export function DashboardView() {
       <RecentTransactions />
 
       {/* ---- Goals + recurring ---- */}
-      <div className="grid gap-4 lg:grid-cols-2 items-start">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-2 items-start">
         <GoalsSection />
         <RecurringSection />
       </div>
@@ -232,7 +234,7 @@ function BudgetTrackerBody({ loading, summary }: { loading: boolean; summary: Re
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-2xl font-bold yoca-numeric">
+          <p className="text-[1.35rem] font-bold yoca-numeric sm:text-2xl">
             {fin.money(b.spent)} <span className="text-sm font-medium text-muted-foreground">of {fin.money(b.limit)}</span>
           </p>
           <p className={cn(

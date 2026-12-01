@@ -481,27 +481,27 @@ export function BudgetView() {
         : "—";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* ---- Month navigation ---- */}
       <nav aria-label="Budget month" className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
           <Button
             variant="outline"
             size="icon"
-            className="h-9 w-9"
+            className="h-9 w-9 shrink-0"
             onClick={() => changeMonth(addMonths(month, -1))}
             aria-label="Previous month"
           >
             <ChevronLeft size={16} aria-hidden="true" />
           </Button>
-          <div className="min-w-[10.5rem] px-1 text-center" aria-live="polite">
+          <div className="min-w-[7.5rem] px-1 text-center md:min-w-[10.5rem]" aria-live="polite">
             <p className="text-sm font-semibold leading-tight">{formatMonth(month, true)}</p>
             <p className="text-[0.68rem] text-muted-foreground">{monthSubline}</p>
           </div>
           <Button
             variant="outline"
             size="icon"
-            className="h-9 w-9"
+            className="h-9 w-9 shrink-0"
             onClick={() => changeMonth(addMonths(month, 1))}
             aria-label="Next month"
           >
@@ -564,7 +564,7 @@ export function BudgetView() {
       </SectionCard>
 
       {/* ---- Configuration + category budgets ---- */}
-      <div className="grid items-start gap-4 lg:grid-cols-5">
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-5">
         <div ref={configRef} className="scroll-mt-24 lg:col-span-2">
           <SectionCard
             icon={Settings2}
@@ -782,7 +782,27 @@ export function BudgetView() {
           />
         ) : (
           <div className="space-y-5">
-            <div className="overflow-hidden rounded-xl border border-border/60">
+            <div className="md:hidden space-y-2">
+              {historySortedDesc.map((item) => (
+                <div
+                  key={item.month}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/60 p-3.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{formatMonth(item.month)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Limit <span className="yoca-numeric font-medium text-foreground">{fin.money(item.limit)}</span>
+                      {" · "}
+                      Spent <span className="yoca-numeric font-medium text-expense">{fin.money(item.spent)}</span>
+                    </p>
+                  </div>
+                  <Badge variant="secondary" className={cn("shrink-0 rounded-full", historyUtilClass(item.utilization))}>
+                    {Math.round(item.utilization)}%
+                  </Badge>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-hidden rounded-xl border border-border/60">
               <Table className="min-w-[24rem]">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -920,7 +940,7 @@ function BudgetStatusBody({ budget }: { budget: BudgetResponse }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-2xl font-bold yoca-numeric">
+          <p className="text-[1.35rem] sm:text-2xl font-bold yoca-numeric">
             {fin.money(budget.spent)}{" "}
             <span className="text-sm font-medium text-muted-foreground">of {fin.money(budget.limit)}</span>
           </p>
@@ -976,7 +996,9 @@ function BudgetStatusBody({ budget }: { budget: BudgetResponse }) {
         ].map((tile) => (
           <div key={tile.label} className="rounded-lg border border-border/60 bg-muted/25 py-2.5">
             <p className="text-[0.65rem] uppercase tracking-wider text-muted-foreground">{tile.label}</p>
-            <p className={cn("mt-0.5 text-sm font-semibold yoca-numeric", tile.cls)}>{tile.value}</p>
+            <p className={cn("mt-0.5 truncate text-sm font-semibold yoca-numeric", tile.cls)} title={tile.value}>
+              {tile.value}
+            </p>
           </div>
         ))}
       </div>
@@ -1037,12 +1059,12 @@ function CategoryBudgetRow({
             <span className="text-expense"> · over by {fin.money(Math.abs(row.remaining))}</span>
           )}
         </p>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <MoneyInput
             value={row.limit}
             onChange={onLimitChange}
             ariaLabel={`${row.name} budget limit`}
-            wrapperClassName="w-28"
+            wrapperClassName="w-28 max-sm:w-20"
             inputClassName="h-8 text-xs"
           />
           <Button

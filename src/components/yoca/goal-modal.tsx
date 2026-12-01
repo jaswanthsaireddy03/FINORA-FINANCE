@@ -68,7 +68,7 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto">
+      <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto max-md:max-h-[94dvh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-savings/12 text-savings border border-savings/25">
@@ -85,7 +85,7 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
             <Input id="goal-name" placeholder="e.g. Emergency fund" className="mt-1.5" {...form.register("name")} />
             {err("name")}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="goal-target">Target Amount <span className="text-destructive">*</span></Label>
               <Input id="goal-target" inputMode="decimal" placeholder="50000" className="mt-1.5 yoca-numeric" {...form.register("targetAmount")} />
@@ -109,7 +109,7 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
             <Textarea id="goal-desc" rows={2} placeholder="Why this goal matters…" className="mt-1.5 resize-none" {...form.register("description")} />
             {err("description")}
           </div>
-          <div className="flex justify-end gap-2.5 pt-1">
+          <div className="flex justify-end gap-2.5 pt-1 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saveGoal.isPending}>Cancel</Button>
             <Button type="submit" disabled={saveGoal.isPending} className="font-semibold min-w-32">
               {saveGoal.isPending ? "Saving…" : editGoal ? "Save Changes" : "Create Goal"}

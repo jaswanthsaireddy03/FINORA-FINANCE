@@ -2,16 +2,23 @@
 
 // Reusable transaction ledger table (desktop) + cards (mobile), with built-in
 // delete confirmation. Used by the Dashboard and the Transactions module.
+//
+// Mobile card design: colored category chip + description/date on the left,
+// colored amount on the right, and a kebab action menu (View / Edit / Delete)
+// so the card stays clean while all actions remain one tap away.
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDeleteTransaction } from "@/lib/hooks";
 import { useYocaStore } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
-import { CategoryBadge, EmptyState, TxAmount, TxTypeBadge, ConfirmDialog, useFin } from "@/components/yoca/shared";
+import { CategoryBadge, CategoryIcon, EmptyState, TxAmount, TxTypeBadge, ConfirmDialog, useFin } from "@/components/yoca/shared";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Eye, Pencil, Receipt, Trash2 } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Eye, MoreVertical, Pencil, Receipt, Trash2 } from "lucide-react";
 
 export function TransactionsTable({
   transactions, loading, onView, emptyTitle = "No transactions yet", emptyDescription, emptyAction,
@@ -86,6 +93,38 @@ export function TransactionsTable({
     </div>
   );
 
+  /** Mobile kebab menu for a transaction card — keeps the card clean while
+   *  View / Edit / Delete stay one tap away. */
+  const cardMenu = (tx: Transaction) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Actions for ${tx.description}`}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <MoreVertical size={16} />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {onView && (
+          <DropdownMenuItem onClick={() => onView(tx)}>
+            <Eye size={14} /> View details
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => openTxModal({ editTx: tx })}>
+          <Pencil size={14} /> Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => setDeleteTarget(tx)}
+          className="text-destructive focus:text-destructive"
+        >
+          <Trash2 size={14} /> Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   return (
     <>
       {/* Desktop / tablet table */}
@@ -122,17 +161,35 @@ export function TransactionsTable({
       {/* Mobile cards */}
       <div className="md:hidden space-y-2.5">
         {transactions.map((tx) => (
-          <div key={tx.id} className="rounded-xl border border-border/70 bg-card/60 p-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium truncate">{tx.description}</p>
-                <p className="text-[0.68rem] text-muted-foreground mt-0.5">{fin.date(tx.date)} · {tx.category.name}</p>
+          <div key={tx.id} className="rounded-xl border border-border/70 bg-card/60 p-3 transition-colors active:bg-muted/40">
+            <div className="flex items-center gap-2.5">
+              {onView ? (
+                <button
+                  type="button"
+                  onClick={() => onView(tx)}
+                  aria-label={`View ${tx.description}`}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <MobileTxCardInfo tx={tx} fin={fin} />
+                </button>
+              ) : (
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <MobileTxCardInfo tx={tx} fin={fin} />
+                </div>
+              )}
+              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                <TxAmount type={tx.type} amount={tx.amount} className="text-[0.8rem] sm:text-sm" />
+                <span
+                  className={
+                    tx.type === "INCOME"
+                      ? "text-[0.6rem] font-medium uppercase tracking-wider text-income/80"
+                      : "text-[0.6rem] font-medium uppercase tracking-wider text-expense/80"
+                  }
+                >
+                  {tx.type === "INCOME" ? "Income" : "Expense"}
+                </span>
               </div>
-              <TxAmount type={tx.type} amount={tx.amount} className="text-sm shrink-0" />
-            </div>
-            <div className="mt-2.5 flex items-center justify-between">
-              <TxTypeBadge type={tx.type} />
-              {actionBtns(tx)}
+              {cardMenu(tx)}
             </div>
           </div>
         ))}
@@ -147,6 +204,29 @@ export function TransactionsTable({
         onConfirm={() => void confirmDelete()}
         loading={deleteTx.isPending}
       />
+    </>
+  );
+}
+
+/** Left block of a mobile transaction card: colored category chip, description
+ *  and date · category line. Shared by the tappable and static variants. */
+function MobileTxCardInfo({ tx, fin }: { tx: Transaction; fin: ReturnType<typeof useFin> }) {
+  const color = tx.category.color ?? "#64748b";
+  return (
+    <>
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border max-sm:h-8 max-sm:w-8"
+        style={{ backgroundColor: `${color}1f`, color, borderColor: `${color}33` }}
+        aria-hidden="true"
+      >
+        <CategoryIcon category={tx.category} size={16} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[0.8rem] font-medium sm:text-sm">{tx.description}</span>
+        <span className="mt-0.5 block truncate text-[0.6rem] text-muted-foreground sm:text-[0.68rem]">
+          {fin.date(tx.date)} · {tx.category.name}
+        </span>
+      </span>
     </>
   );
 }

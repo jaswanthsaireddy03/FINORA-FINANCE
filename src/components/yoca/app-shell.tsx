@@ -1,6 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+// App shell: two dedicated presentations sharing one component tree.
+//
+//   Desktop (≥1024px) — fixed left sidebar + sticky topbar. UNCHANGED from the
+//     original design: same widths, spacing, UserBlock, ThemeToggle, footer.
+//
+//   Mobile/Tablet (<1024px) — native-app layout:
+//     · compact sticky header: YOCA logo · notifications · profile menu
+//     · fixed bottom tab bar (Dashboard · Transactions · [＋ FAB] · Analytics ·
+//       Budget) with a teal active indicator and safe-area padding
+//     · secondary actions (Profile, Settings, theme, Install, Sign out) live in
+//       the header's profile dropdown instead of the old slide-out sheet.
+//
+// All views and data flow are identical on both presentations — the same
+// components, hooks and stores render inside <main>.
+
+import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
@@ -12,7 +27,7 @@ import { YocaLogo } from "@/components/yoca/logo";
 import { useFin } from "@/components/yoca/shared";
 import { NotificationsBell } from "@/components/yoca/notifications-panel";
 import { TransactionModal } from "@/components/yoca/transaction-modal";
-import { InstallButton } from "@/components/yoca/pwa/install-button";
+import { InstallButton, useInstallPrompt } from "@/components/yoca/pwa/install-button";
 import { DashboardView } from "@/components/yoca/dashboard-view";
 import { TransactionsView } from "@/components/yoca/transactions-view";
 import { ReportsView } from "@/components/yoca/reports-view";
@@ -20,21 +35,20 @@ import { BudgetView } from "@/components/yoca/budget-view";
 import { SettingsView } from "@/components/yoca/settings-view";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
-  BarChart3, Bell, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Plus, Receipt, Settings as SettingsIcon,
+  BarChart3, Download, LayoutDashboard, LogOut, Moon, PiggyBank, Plus, Receipt, Settings as SettingsIcon,
   Sun, User2, Wallet,
 } from "lucide-react";
 
-const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "transactions", label: "Transactions", icon: Receipt },
-  { id: "reports", label: "Reports & Analytics", icon: BarChart3 },
-  { id: "budget", label: "Monthly Budget", icon: PiggyBank },
+const NAV: { id: View; label: string; shortLabel: string; icon: typeof LayoutDashboard }[] = [
+  { id: "dashboard", label: "Dashboard", shortLabel: "Dashboard", icon: LayoutDashboard },
+  { id: "transactions", label: "Transactions", shortLabel: "Transactions", icon: Receipt },
+  { id: "reports", label: "Reports & Analytics", shortLabel: "Analytics", icon: BarChart3 },
+  { id: "budget", label: "Monthly Budget", shortLabel: "Budget", icon: PiggyBank },
 ];
 
 const VIEW_ICONS: Record<View, typeof LayoutDashboard> = {
@@ -47,6 +61,26 @@ const VIEW_ICONS: Record<View, typeof LayoutDashboard> = {
 
 function initials(name: string): string {
   return name.split(" ").map((p) => p[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+}
+
+/** Shared sign-out flow used by both the sidebar user block and the mobile profile menu. */
+function useSignOut() {
+  const qc = useQueryClient();
+  return async () => {
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+      useYocaStore.getState().setAuth(null, null);
+      useYocaStore.setState({ view: "dashboard" });
+      // Deterministically refresh the session (returns null after logout) so the
+      // app switches to the auth screen, then drop all cached finance data so
+      // the next user starts completely fresh. staleTime: 0 forces a real request.
+      await qc.fetchQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 0 });
+      qc.removeQueries({ predicate: (q) => Array.isArray(q.queryKey) && q.queryKey[0] !== "me" });
+      toast.success("Signed out. See you soon!");
+    } catch {
+      toast.error("Could not sign out. Please try again.");
+    }
+  };
 }
 
 function ThemeToggle({ className }: { className?: string }) {
@@ -77,24 +111,8 @@ function ThemeToggle({ className }: { className?: string }) {
 function UserBlock({ onNavigate }: { onNavigate?: (v: View) => void }) {
   const user = useYocaStore((s) => s.user);
   const setView = useYocaStore((s) => s.setView);
-  const qc = useQueryClient();
+  const signOut = useSignOut();
   const fin = useFin();
-
-  const signOut = async () => {
-    try {
-      await api("/api/auth/logout", { method: "POST" });
-      useYocaStore.getState().setAuth(null, null);
-      useYocaStore.setState({ view: "dashboard" });
-      // Deterministically refresh the session (returns null after logout) so the
-      // app switches to the auth screen, then drop all cached finance data so
-      // the next user starts completely fresh. staleTime: 0 forces a real request.
-      await qc.fetchQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 0 });
-      qc.removeQueries({ predicate: (q) => Array.isArray(q.queryKey) && q.queryKey[0] !== "me" });
-      toast.success("Signed out. See you soon!");
-    } catch {
-      toast.error("Could not sign out. Please try again.");
-    }
-  };
 
   return (
     <DropdownMenu>
@@ -187,11 +205,106 @@ function SidebarContent({ onNavigate }: { onNavigate?: (v: View) => void }) {
   );
 }
 
+// ---------- mobile pieces ----------
+
+/** Header avatar dropdown: the mobile home for Profile, Settings, theme, Install and Sign out. */
+function MobileProfileMenu() {
+  const user = useYocaStore((s) => s.user);
+  const setView = useYocaStore((s) => s.setView);
+  const { theme, setTheme } = useTheme();
+  const updateSettings = useUpdateSettings();
+  const { standalone, promptInstall } = useInstallPrompt();
+  const signOut = useSignOut();
+  const fin = useFin();
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    updateSettings.mutate({ theme: next });
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Account menu"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card/70 transition-colors hover:border-primary/40"
+        >
+          <Avatar className="h-7.5 w-7.5">
+            {user?.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={user.name} /> : null}
+            <AvatarFallback className="bg-primary/15 text-primary font-semibold text-xs">
+              {user ? initials(user.name) : "?"}
+            </AvatarFallback>
+          </Avatar>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel className="min-w-0">
+          <span className="block truncate text-sm font-medium">{user?.name}</span>
+          <span className="block truncate text-xs font-normal text-muted-foreground">{user?.email}</span>
+          <span className="mt-0.5 block text-[0.65rem] font-normal text-muted-foreground">
+            {fin.currency} · member since {user ? new Date(user.createdAt).getFullYear() : ""}
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => setView("settings")}>
+          <User2 size={15} /> Profile
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setView("settings")}>
+          <SettingsIcon size={15} /> Settings
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={toggleTheme}>
+          {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+          {theme === "dark" ? "Light Mode" : "Dark Mode"}
+        </DropdownMenuItem>
+        {!standalone && (
+          <DropdownMenuItem onClick={() => void promptInstall()}>
+            <Download size={15} /> Install App
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => void signOut()} className="text-destructive focus:text-destructive">
+          <LogOut size={15} /> Sign Out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** One bottom-bar tab: icon over a short label, teal active state + top indicator. */
+function BottomTab({
+  item, active, onSelect,
+}: {
+  item: (typeof NAV)[number];
+  active: boolean;
+  onSelect: (v: View) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(item.id)}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "relative flex h-full min-w-0 flex-col items-center justify-center gap-1 outline-none transition-colors",
+        active ? "text-primary" : "text-muted-foreground/85 active:text-foreground"
+      )}
+    >
+      {active && (
+        <span className="absolute top-0 h-[3px] w-8 rounded-b-full bg-primary" aria-hidden="true" />
+      )}
+      <item.icon size={20} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
+      <span className="max-w-full truncate px-0.5 text-[0.62rem] font-medium leading-none">{item.shortLabel}</span>
+    </button>
+  );
+}
+
+// ---------- shell ----------
+
 export function AppShell() {
   const view = useYocaStore((s) => s.view);
   const setView = useYocaStore((s) => s.setView);
   const openTxModal = useYocaStore((s) => s.openTxModal);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const fin = useFin();
   const today = useMemo(() => new Date(), []);
 
@@ -216,40 +329,46 @@ export function AppShell() {
       </aside>
 
       <div className="lg:pl-64 flex min-h-screen flex-col">
-        {/* Topbar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 backdrop-blur-md px-4 sm:px-6">
-          <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation">
-                <Menu size={20} />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-72 p-0 bg-sidebar border-sidebar-border">
-              <SheetHeader className="sr-only"><SheetTitle>Navigation</SheetTitle></SheetHeader>
-              <SidebarContent onNavigate={() => setMobileNavOpen(false)} />
-            </SheetContent>
-          </Sheet>
-
-          <div className="min-w-0 flex-1">
-            <h1 className="text-base sm:text-lg font-semibold truncate leading-tight">{meta.title}</h1>
-            <p className="hidden sm:block text-xs text-muted-foreground truncate">
-              {fin.date(today)} · <span className="hidden md:inline">{meta.subtitle}</span>
-              <span className="md:hidden">{meta.subtitle.split(" ").slice(0, 3).join(" ")}</span>
-            </p>
+        {/* Mobile header — logo, notifications, profile menu */}
+        <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-border bg-background/90 px-4 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setView("dashboard")}
+            aria-label="YOCA home"
+            className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <YocaLogo size={27} />
+          </button>
+          <div className="min-w-0 flex-1" aria-live="polite">
+            <p className="truncate text-sm font-semibold leading-tight">{meta.title}</p>
           </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             <InstallButton className="hidden sm:flex" />
             <NotificationsBell />
+            <MobileProfileMenu />
+          </div>
+        </header>
+
+        {/* Desktop topbar */}
+        <header className="hidden lg:flex sticky top-0 z-30 h-16 items-center gap-3 border-b border-border bg-background/85 backdrop-blur-md px-6">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg font-semibold truncate leading-tight">{meta.title}</h1>
+            <p className="text-xs text-muted-foreground truncate">
+              {fin.date(today)} · {meta.subtitle}
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <InstallButton />
+            <NotificationsBell />
             <Button onClick={() => openTxModal()} className="font-semibold shadow-lg shadow-primary/20" aria-label="Add transaction">
-              <Plus size={16} className="sm:hidden" />
-              <span className="hidden sm:inline">Add Transaction</span>
+              <span>Add Transaction</span>
             </Button>
           </div>
         </header>
 
-        {/* Main content */}
-        <main className="flex-1 px-4 sm:px-6 py-6 pb-24 lg:pb-8 w-full max-w-[1600px] mx-auto">
+        {/* Main content — bottom padding clears the fixed mobile tab bar + FAB
+         * (and the safe-area inset) so nothing is ever hidden behind it. */}
+        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8 w-full max-w-[1600px] mx-auto">
           <div key={view} className="yoca-fade-up">
             <ViewComponent />
           </div>
@@ -266,39 +385,30 @@ export function AppShell() {
         </footer>
       </div>
 
-      {/* Mobile bottom navigation */}
+      {/* Mobile bottom navigation: 4 tabs + a raised center Add FAB */}
       <nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border bg-background/92 backdrop-blur-md"
-        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl supports-[backdrop-filter]:bg-background/85"
+        aria-label="Primary navigation"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="grid grid-cols-5 h-16">
-          {NAV.map((item) => {
-            const active = view === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setView(item.id)}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 text-[0.65rem] font-medium transition-colors",
-                  active ? "text-primary" : "text-muted-foreground"
-                )}
-              >
-                <item.icon size={19} />
-                <span className="truncate max-w-full px-1">{item.label.split(" ")[0]}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setMobileNavOpen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 text-[0.65rem] font-medium text-muted-foreground"
-          >
-            <Menu size={19} />
-            <span>More</span>
-          </button>
+        <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-1">
+          {NAV.slice(0, 2).map((item) => (
+            <BottomTab key={item.id} item={item} active={view === item.id} onSelect={setView} />
+          ))}
+          {/* Center: Add Transaction FAB */}
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => openTxModal()}
+              aria-label="Add transaction"
+              className="flex h-[52px] w-[52px] -translate-y-4 items-center justify-center rounded-2xl border border-primary/40 bg-primary text-primary-foreground shadow-lg shadow-primary/35 transition-transform active:scale-95"
+            >
+              <Plus size={23} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          </div>
+          {NAV.slice(2).map((item) => (
+            <BottomTab key={item.id} item={item} active={view === item.id} onSelect={setView} />
+          ))}
         </div>
       </nav>
 

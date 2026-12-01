@@ -1,0 +1,1020 @@
+     1→"use client";
+     2→
+     3→// Reports & Analytics: period-filtered charts, sortable category breakdown,
+     4→// generated insights and an exportable monthly summary. All data comes from
+     5→// /api/reports and /api/monthly-summary via the hooks in lib/hooks.
+     6→import { useMemo, useState } from "react";
+     7→import { toast } from "sonner";
+     8→import {
+     9→  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart,
+    10→  ResponsiveContainer, Tooltip, XAxis, YAxis,
+    11→} from "recharts";
+    12→import { useMonthlySummary, useReports, type ReportRangeInput } from "@/lib/hooks";
+    13→import { downloadFile } from "@/lib/api";
+    14→import {
+    15→  addMonths, computeReportRange, formatDate, formatMonth, getCurrencySymbol, localMonthKey,
+    16→  type RangeKey,
+    17→} from "@/lib/format";
+    18→import { CategoryBadge, EmptyState, SectionCard, StatCard, useFin } from "@/components/yoca/shared";
+    19→import { Button } from "@/components/ui/button";
+    20→import { Input } from "@/components/ui/input";
+    21→import { Badge } from "@/components/ui/badge";
+    22→import { Skeleton } from "@/components/ui/skeleton";
+    23→import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+    24→import { cn } from "@/lib/utils";
+    25→import type { CategoryBreakdown, Insight } from "@/lib/types";
+    26→import {
+    27→  ArrowDown, ArrowDownUp, ArrowLeftRight, ArrowUp, BarChart3, CalendarClock, CalendarDays, CalendarRange,
+    28→  ChevronLeft, ChevronRight, Download, FileText, Loader2, Percent, PiggyBank, PieChart as PieChartIcon, Receipt, Repeat,
+    29→  Sparkles, Tags, TrendingDown, TrendingUp, Trophy, Wallet, type LucideIcon,
+    30→} from "lucide-react";
+    31→
+    32→// ---------- constants ----------
+    33→
+    34→const PALETTE = [
+    35→  "#22d3ee", "#2dd4bf", "#34d399", "#fbbf24", "#fb7185", "#f97316", "#a78bfa", "#84cc16",
+    36→  "#e879f9", "#94a3b8", "#eab308", "#ec4899",
+    37→];
+    38→const INCOME_HEX = "#34d399";
+    39→const EXPENSE_HEX = "#fb7185";
+    40→const SAVINGS_HEX = "#fbbf24";
+    41→const AXIS_TICK = { fill: "var(--muted-foreground)", fontSize: 11 } as const;
+    42→const GRID_STROKE = "var(--border)";
+    43→const CURSOR_FILL = { fill: "rgba(148, 163, 184, 0.10)" } as const;
+    44→
+    45→const RANGE_PILLS: { key: RangeKey; label: string }[] = [
+    46→  { key: "thisMonth", label: "This Month" },
+    47→  { key: "lastMonth", label: "Last Month" },
+    48→  { key: "thisYear", label: "This Year" },
+    49→  { key: "lastYear", label: "Last Year" },
+    50→  { key: "all", label: "All Time" },
+    51→  { key: "custom", label: "Custom" },
+    52→];
+    53→
+    54→const INSIGHT_ICONS: Record<string, LucideIcon> = {
+    55→  Trophy, PiggyBank, TrendingUp, TrendingDown, CalendarClock, Repeat, Percent,
+    56→};
+    57→const INSIGHT_TONES: Record<Insight["tone"], { box: string; title: string }> = {
+    58→  positive: { box: "bg-income/12 text-income border-income/25", title: "text-income" },
+    59→  negative: { box: "bg-expense/12 text-expense border-expense/25", title: "text-expense" },
+    60→  neutral: { box: "bg-primary/12 text-primary border-primary/25", title: "text-primary" },
+    61→};
+    62→
+    63→type SortKey = "name" | "count" | "amount" | "percentage";
+    64→type SortState = { key: SortKey; dir: "asc" | "desc" };
+    65→
+    66→function compareRows(a: CategoryBreakdown, b: CategoryBreakdown, key: SortKey): number {
+    67→  if (key === "name") return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    68→  return a[key] - b[key];
+    69→}
+    70→
+    71→// ---------- chart building blocks ----------
+    72→
+    73→function ChartSkeleton({ className = "h-72" }: { className?: string }) {
+    74→  return <div className={cn("animate-pulse rounded-xl bg-muted/40", className)} aria-hidden="true" />;
+    75→}
+    76→
+    77→interface TipEntry {
+    78→  name?: string | number;
+    79→  value?: string | number;
+    80→  color?: string;
+    81→  payload?: { percentage?: number };
+    82→}
+    83→
+    84→function MoneyTooltip({ active, payload, label, money }: {
+    85→  active?: boolean;
+    86→  payload?: TipEntry[];
+    87→  label?: string | number;
+    88→  money: (n: number) => string;
+    89→}) {
+    90→  if (!active || !payload || payload.length === 0) return null;
+    91→  return (
+    92→    <div className="rounded-lg border border-border bg-popover/95 px-3 py-2 text-xs shadow-xl backdrop-blur-sm">
+    93→      {label != null && label !== "" && <p className="mb-1.5 font-semibold text-foreground">{label}</p>}
+    94→      <div className="space-y-1">
+    95→        {payload.map((entry, i) => {
+    96→          const value = typeof entry.value === "number" ? entry.value : Number(entry.value) || 0;
+    97→          return (
+    98→            <div key={i} className="flex items-center justify-between gap-5">
+    99→              <span className="flex items-center gap-1.5 text-muted-foreground">
+   100→                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: entry.color ?? "#94a3b8" }} aria-hidden="true" />
+   101→                {entry.name}
+   102→              </span>
+   103→              <span className="yoca-numeric font-semibold text-foreground">{money(value)}</span>
+   104→            </div>
+   105→          );
+   106→        })}
+   107→      </div>
+   108→    </div>
+   109→  );
+   110→}
+   111→
+   112→function PieTooltip({ active, payload, money }: {
+   113→  active?: boolean;
+   114→  payload?: TipEntry[];
+   115→  money: (n: number) => string;
+   116→}) {
+   117→  if (!active || !payload || payload.length === 0) return null;
+   118→  const entry = payload[0];
+   119→  const amount = typeof entry.value === "number" ? entry.value : Number(entry.value) || 0;
+   120→  const percentage = entry.payload?.percentage;
+   121→  return (
+   122→    <div className="rounded-lg border border-border bg-popover/95 px-3 py-2 text-xs shadow-xl backdrop-blur-sm">
+   123→      <p className="font-semibold text-foreground">{entry.name}</p>
+   124→      <p className="mt-0.5 text-muted-foreground">
+   125→        <span className="yoca-numeric font-semibold text-foreground">{money(amount)}</span>
+   126→        {percentage != null && <> · {percentage.toFixed(1)}% of total</>}
+   127→      </p>
+   128→    </div>
+   129→  );
+   130→}
+   131→
+   132→function LegendRows({ rows, colors, money }: {
+   133→  rows: CategoryBreakdown[];
+   134→  colors: (name: string) => string;
+   135→  money: (n: number, opts?: { compact?: boolean; decimals?: number }) => string;
+   136→}) {
+   137→  return (
+   138→    <ul className="mt-3 max-h-48 space-y-1.5 overflow-y-auto pr-1">
+   139→      {rows.map((c) => (
+   140→        <li key={c.name} className="flex items-center gap-2.5 text-xs">
+   141→          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors(c.name) }} aria-hidden="true" />
+   142→          <span className="min-w-0 flex-1 truncate text-foreground/90">{c.name}</span>
+   143→          <span className="yoca-numeric shrink-0 font-medium text-foreground/90">{money(c.amount, { compact: true })}</span>
+   144→          <span className="yoca-numeric w-12 shrink-0 text-right text-muted-foreground">{c.percentage.toFixed(1)}%</span>
+   145→        </li>
+   146→      ))}
+   147→    </ul>
+   148→  );
+   149→}
+   150→
+   151→function legendText(value: string) {
+   152→  return <span className="text-muted-foreground">{value}</span>;
+   153→}
+   154→
+   155→// ---------- main view ----------
+   156→
+   157→export function ReportsView() {
+   158→  const fin = useFin();
+   159→  const [rangeKey, setRangeKey] = useState<RangeKey>("thisMonth");
+   160→  const [customFrom, setCustomFrom] = useState("");
+   161→  const [customTo, setCustomTo] = useState("");
+   162→  const [appliedCustom, setAppliedCustom] = useState<{ from: string; to: string } | null>(null);
+   163→  const [sort, setSort] = useState<SortState>({ key: "amount", dir: "desc" });
+   164→
+   165→  const computed = useMemo(
+   166→    () => computeReportRange(rangeKey, appliedCustom?.from, appliedCustom?.to),
+   167→    [rangeKey, appliedCustom]
+   168→  );
+   169→  const rangeInput = useMemo<ReportRangeInput>(
+   170→    () => ({ key: rangeKey, from: computed.from, to: computed.to }),
+   171→    [rangeKey, computed]
+   172→  );
+   173→  const { data, isLoading } = useReports(rangeInput);
+   174→
+   175→  const period = data?.period;
+   176→  const summary = data?.summary;
+   177→  const prev = data?.prevSummary;
+   178→  const money: (n: number, opts?: { compact?: boolean; decimals?: number }) => string = fin.money;
+   179→  const compactMoney = (v: number) => fin.money(v, { compact: true, decimals: 0 });
+   180→
+   181→  const expenseByCategory = useMemo(() => data?.expenseByCategory ?? [], [data]);
+   182→  const incomeBySource = useMemo(() => data?.incomeBySource ?? [], [data]);
+   183→  const monthlyTrend = useMemo(
+   184→    // API already returns short month labels ("Dec 26") in `month`.
+   185→    () => (data?.monthlyTrend ?? []).map((d) => ({ ...d, label: d.month })),
+   186→    [data]
+   187→  );
+   188→  const dailySpending = useMemo(() => data?.dailySpending ?? [], [data]);
+   189→  const dailyGranularity = data?.dailyGranularity ?? "day";
+   190→  const insights = useMemo(() => data?.insights ?? [], [data]);
+   191→
+   192→  // Stable per-category colors (independent of table sorting).
+   193→  const expenseColorOf = useMemo(() => {
+   194→    const map = new Map<string, string>();
+   195→    expenseByCategory.forEach((c, i) => map.set(c.name, c.color ?? PALETTE[i % PALETTE.length]));
+   196→    return map;
+   197→  }, [expenseByCategory]);
+   198→  const incomeColorOf = useMemo(() => {
+   199→    const map = new Map<string, string>();
+   200→    incomeBySource.forEach((c, i) => map.set(c.name, c.color ?? PALETTE[i % PALETTE.length]));
+   201→    return map;
+   202→  }, [incomeBySource]);
+   203→  const expenseColor = (name: string) => expenseColorOf.get(name) ?? "#94a3b8";
+   204→  const incomeColor = (name: string) => incomeColorOf.get(name) ?? "#94a3b8";
+   205→
+   206→  const topCategories = useMemo(() => expenseByCategory.slice(0, 8), [expenseByCategory]);
+   207→  const sortedCategories = useMemo(() => {
+   208→    const rows = [...expenseByCategory];
+   209→    rows.sort((a, b) => {
+   210→      const cmp = compareRows(a, b, sort.key);
+   211→      return sort.dir === "asc" ? cmp : -cmp;
+   212→    });
+   213→    return rows;
+   214→  }, [expenseByCategory, sort]);
+   215→
+   216→  const dailyEmpty = dailySpending.length === 0 || dailySpending.every((d) => d.income === 0 && d.expenses === 0);
+   217→  const trendEmpty = monthlyTrend.length === 0;
+   218→  const singleMonthTrend = monthlyTrend.length === 1;
+   219→
+   220→  const activeLabel = period?.label ?? RANGE_PILLS.find((p) => p.key === rangeKey)?.label ?? "—";
+   221→  const rangeFrom = period?.from ?? computed.from;
+   222→  const rangeTo = period?.to ?? computed.to;
+   223→  const rangeDates = rangeFrom
+   224→    ? `${formatDate(rangeFrom)} – ${formatDate(rangeTo)}`
+   225→    : `through ${formatDate(rangeTo)}`;
+   226→
+   227→  const customReady = customFrom !== "" && customTo !== "" && customFrom <= customTo;
+   228→  const applyCustom = () => {
+   229→    if (!customFrom || !customTo || customFrom > customTo) return;
+   230→    setAppliedCustom({ from: customFrom, to: customTo });
+   231→    toast.success(`Custom range applied: ${formatDate(customFrom)} – ${formatDate(customTo)}.`);
+   232→  };
+   233→
+   234→  const toggleSort = (key: SortKey) =>
+   235→    setSort((s) => (s.key === key
+   236→      ? { key, dir: s.dir === "desc" ? "asc" : "desc" }
+   237→      : { key, dir: key === "name" ? "asc" : "desc" }));
+   238→
+   239→  return (
+   240→    <div className="space-y-6">
+   241→      {/* ---- Period filter bar ---- */}
+   242→      <section
+   243→        aria-label="Report period filter"
+   244→        className="rounded-xl border border-border/70 bg-card/60 p-3.5 backdrop-blur-sm sm:p-4 lg:sticky lg:top-[4.5rem] lg:z-20"
+   245→      >
+   246→        <div className="flex flex-col gap-3">
+   247→          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+   248→            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Report period">
+   249→              {RANGE_PILLS.map((p) => (
+   250→                <button
+   251→                  key={p.key}
+   252→                  type="button"
+   253→                  onClick={() => setRangeKey(p.key)}
+   254→                  aria-pressed={rangeKey === p.key}
+   255→                  className={cn(
+   256→                    "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+   257→                    rangeKey === p.key
+   258→                      ? "border-primary/50 bg-primary/12 text-primary"
+   259→                      : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
+   260→                  )}
+   261→                >
+   262→                  {p.label}
+   263→                </button>
+   264→              ))}
+   265→            </div>
+   266→            <div className="ml-auto flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
+   267→              <span className="flex items-center gap-1.5">
+   268→                <CalendarRange size={13} className="shrink-0 text-primary" aria-hidden="true" />
+   269→                <span className="font-semibold text-foreground">{activeLabel}</span>
+   270→              </span>
+   271→              <span>{rangeDates}</span>
+   272→              {data && (
+   273→                <Badge variant="secondary" className="rounded-full bg-primary/12 text-primary border-primary/25 font-medium">
+   274→                  {data.summary.transactions} transactions
+   275→                </Badge>
+   276→              )}
+   277→            </div>
+   278→          </div>
+   279→          {rangeKey === "custom" && (
+   280→            <div className="flex flex-wrap items-end gap-2.5 border-t border-border/60 pt-3">
+   281→              <div>
+   282→                <label htmlFor="report-from" className="mb-1 block text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">
+   283→                  From
+   284→                </label>
+   285→                <Input
+   286→                  id="report-from"
+   287→                  type="date"
+   288→                  value={customFrom}
+   289→                  onChange={(e) => setCustomFrom(e.target.value)}
+   290→                  className="h-9 w-40 yoca-numeric"
+   291→                  aria-label="Custom range start date"
+   292→                />
+   293→              </div>
+   294→              <div>
+   295→                <label htmlFor="report-to" className="mb-1 block text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">
+   296→                  To
+   297→                </label>
+   298→                <Input
+   299→                  id="report-to"
+   300→                  type="date"
+   301→                  value={customTo}
+   302→                  onChange={(e) => setCustomTo(e.target.value)}
+   303→                  className="h-9 w-40 yoca-numeric"
+   304→                  aria-label="Custom range end date"
+   305→                />
+   306→              </div>
+   307→              <Button size="sm" className="h-9" disabled={!customReady} onClick={applyCustom}>
+   308→                Apply
+   309→              </Button>
+   310→              {customFrom && customTo && customFrom > customTo && (
+   311→                <p className="text-xs text-expense">Start date must be on or before the end date.</p>
+   312→              )}
+   313→            </div>
+   314→          )}
+   315→        </div>
+   316→      </section>
+   317→
+   318→      {/* ---- Summary cards ---- */}
+   319→      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+   320→        <StatCard
+   321→          title="Period Income"
+   322→          icon={TrendingUp}
+   323→          accent="green"
+   324→          loading={isLoading}
+   325→          value={summary ? fin.money(summary.income) : "—"}
+   326→          sub={summary && prev ? <PrevDelta current={summary.income} previous={prev.income} money={money} /> : undefined}
+   327→        />
+   328→        <StatCard
+   329→          title="Period Expenses"
+   330→          icon={TrendingDown}
+   331→          accent="red"
+   332→          loading={isLoading}
+   333→          value={summary ? fin.money(summary.expenses) : "—"}
+   334→          sub={summary && prev ? <PrevDelta current={summary.expenses} previous={prev.expenses} money={money} invert /> : undefined}
+   335→        />
+   336→        <StatCard
+   337→          title="Net Cashflow"
+   338→          icon={ArrowLeftRight}
+   339→          accent={summary && summary.net < 0 ? "red" : "cyan"}
+   340→          loading={isLoading}
+   341→          value={summary ? fin.money(summary.net) : "—"}
+   342→          sub={summary ? (
+   343→            <>
+   344→              <span className={summary.net >= 0 ? "font-medium text-income" : "font-medium text-expense"}>
+   345→                {summary.net >= 0 ? "▲ Surplus" : "▼ Deficit"}
+   346→              </span>
+   347→              <span>· Savings rate {summary.savingsRate.toFixed(1)}%</span>
+   348→            </>
+   349→          ) : undefined}
+   350→        />
+   351→        <StatCard
+   352→          title="Top Expense Category"
+   353→          icon={Trophy}
+   354→          accent="amber"
+   355→          loading={isLoading}
+   356→          value={summary?.topCategory?.name ?? "—"}
+   357→          sub={summary?.topCategory ? (
+   358→            <>{fin.money(summary.topCategory.amount)} · {summary.topCategory.percentage.toFixed(1)}% of expenses</>
+   359→          ) : "No expenses in this period"}
+   360→        />
+   361→      </div>
+   362→
+   363→      {/* ---- Breakdown + comparison ---- */}
+   364→      <div className="grid gap-4 items-start lg:grid-cols-2">
+   365→        <SectionCard
+   366→          icon={PieChartIcon}
+   367→          title="Expense Breakdown by Category"
+   368→          description="Where your money went in this period"
+   369→          className="lg:col-span-1"
+   370→        >
+   371→          {isLoading ? (
+   372→            <ChartSkeleton />
+   373→          ) : expenseByCategory.length === 0 ? (
+   374→            <EmptyState
+   375→              icon={PieChartIcon}
+   376→              title="No expenses in this period"
+   377→              description="Log an expense or widen the range to see the breakdown."
+   378→            />
+   379→          ) : (
+   380→            <>
+   381→              <div className="h-72">
+   382→                <ResponsiveContainer width="100%" height="100%">
+   383→                  <PieChart>
+   384→                    <Tooltip content={<PieTooltip money={money} />} />
+   385→                    <Pie
+   386→                      data={expenseByCategory}
+   387→                      dataKey="amount"
+   388→                      nameKey="name"
+   389→                      innerRadius="58%"
+   390→                      outerRadius="86%"
+   391→                      paddingAngle={2}
+   392→                      stroke="var(--card)"
+   393→                      strokeWidth={1}
+   394→                    >
+   395→                      {expenseByCategory.map((c) => <Cell key={c.name} fill={expenseColor(c.name)} />)}
+   396→                    </Pie>
+   397→                  </PieChart>
+   398→                </ResponsiveContainer>
+   399→              </div>
+   400→              <LegendRows rows={expenseByCategory} colors={expenseColor} money={money} />
+   401→            </>
+   402→          )}
+   403→        </SectionCard>
+   404→
+   405→        <SectionCard
+   406→          icon={BarChart3}
+   407→          title="Income vs Expenses Comparison"
+   408→          description="Monthly totals across the selected period"
+   409→          className="lg:col-span-1"
+   410→        >
+   411→          {isLoading ? (
+   412→            <ChartSkeleton />
+   413→          ) : trendEmpty ? (
+   414→            <EmptyState
+   415→              icon={BarChart3}
+   416→              title="No months to compare"
+   417→              description="Nothing recorded in this period — the comparison builds as you add transactions."
+   418→            />
+   419→          ) : (
+   420→            <div className="space-y-2.5">
+   421→              <div className="h-72">
+   422→                <ResponsiveContainer width="100%" height="100%">
+   423→                  <BarChart data={monthlyTrend} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+   424→                    <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
+   425→                    <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
+   426→                    <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+   427→                    <Tooltip content={<MoneyTooltip money={money} />} cursor={CURSOR_FILL} />
+   428→                    <Legend iconType="circle" wrapperStyle={{ fontSize: 11, paddingTop: 6 }} formatter={legendText} />
+   429→                    <Bar dataKey="income" name="Income" fill={INCOME_HEX} radius={[4, 4, 0, 0]} maxBarSize={28} />
+   430→                    <Bar dataKey="expenses" name="Expenses" fill={EXPENSE_HEX} radius={[4, 4, 0, 0]} maxBarSize={28} />
+   431→                  </BarChart>
+   432→                </ResponsiveContainer>
+   433→              </div>
+   434→              <p className="text-[0.68rem] text-muted-foreground">
+   435→                Range: {activeLabel} · {rangeDates} — grouped by month.
+   436→              </p>
+   437→            </div>
+   438→          )}
+   439→        </SectionCard>
+   440→      </div>
+   441→
+   442→      {/* ---- Trends row ---- */}
+   443→      <div className="grid gap-4 lg:grid-cols-3">
+   444→        <SectionCard icon={TrendingUp} title="Monthly Income Trend" description="Income per month across the period">
+   445→          {isLoading ? (
+   446→            <ChartSkeleton />
+   447→          ) : trendEmpty ? (
+   448→            <EmptyState title="No income history yet" description="Add income transactions to see how your earnings move over time." />
+   449→          ) : (
+   450→            <div className="h-72">
+   451→              <ResponsiveContainer width="100%" height="100%">
+   452→                <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+   453→                  <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
+   454→                  <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
+   455→                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+   456→                  <Tooltip content={<MoneyTooltip money={money} />} />
+   457→                  <Line
+   458→                    type="monotone"
+   459→                    dataKey="income"
+   460→                    name="Income"
+   461→                    stroke={INCOME_HEX}
+   462→                    strokeWidth={2.5}
+   463→                    dot={singleMonthTrend}
+   464→                    activeDot={{ r: 4, strokeWidth: 0 }}
+   465→                  />
+   466→                </LineChart>
+   467→              </ResponsiveContainer>
+   468→            </div>
+   469→          )}
+   470→        </SectionCard>
+   471→
+   472→        <SectionCard icon={TrendingDown} title="Monthly Expense Trend" description="Spending per month across the period">
+   473→          {isLoading ? (
+   474→            <ChartSkeleton />
+   475→          ) : trendEmpty ? (
+   476→            <EmptyState title="No expense history yet" description="Add expense transactions to see how your spending moves over time." />
+   477→          ) : (
+   478→            <div className="h-72">
+   479→              <ResponsiveContainer width="100%" height="100%">
+   480→                <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+   481→                  <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
+   482→                  <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
+   483→                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+   484→                  <Tooltip content={<MoneyTooltip money={money} />} />
+   485→                  <Line
+   486→                    type="monotone"
+   487→                    dataKey="expenses"
+   488→                    name="Expenses"
+   489→                    stroke={EXPENSE_HEX}
+   490→                    strokeWidth={2.5}
+   491→                    dot={singleMonthTrend}
+   492→                    activeDot={{ r: 4, strokeWidth: 0 }}
+   493→                  />
+   494→                </LineChart>
+   495→              </ResponsiveContainer>
+   496→            </div>
+   497→          )}
+   498→        </SectionCard>
+   499→
+   500→        <SectionCard icon={PiggyBank} title="Savings Trend" description="Income minus expenses per month">
+   501→          {isLoading ? (
+   502→            <ChartSkeleton />
+   503→          ) : trendEmpty ? (
+   504→            <EmptyState title="No savings history yet" description="Savings appear once you record income and expenses in the same months." />
+   505→          ) : (
+   506→            <div className="h-72">
+   507→              <ResponsiveContainer width="100%" height="100%">
+   508→                <AreaChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+   509→                  <defs>
+   510→                    <linearGradient id="yocaSavingsFill" x1="0" y1="0" x2="0" y2="1">
+   511→                      <stop offset="0%" stopColor={SAVINGS_HEX} stopOpacity={0.35} />
+   512→                      <stop offset="100%" stopColor={SAVINGS_HEX} stopOpacity={0.04} />
+   513→                    </linearGradient>
+   514→                  </defs>
+   515→                  <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
+   516→                  <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
+   517→                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+   518→                  <Tooltip content={<MoneyTooltip money={money} />} />
+   519→                  <Area
+   520→                    type="monotone"
+   521→                    dataKey="savings"
+   522→                    name="Savings"
+   523→                    stroke={SAVINGS_HEX}
+   524→                    strokeWidth={2.5}
+   525→                    fill="url(#yocaSavingsFill)"
+   526→                    dot={singleMonthTrend}
+   527→                    activeDot={{ r: 4, strokeWidth: 0 }}
+   528→                  />
+   529→                </AreaChart>
+   530→              </ResponsiveContainer>
+   531→            </div>
+   532→          )}
+   533→        </SectionCard>
+   534→      </div>
+   535→
+   536→      {/* ---- Daily spending analysis ---- */}
+   537→      <SectionCard
+   538→        icon={CalendarClock}
+   539→        title="Daily Spending Analysis"
+   540→        description={dailyGranularity === "week" ? "Income and expenses aggregated by week" : "Income and expenses by day"}
+   541→      >
+   542→        {isLoading ? (
+   543→          <ChartSkeleton className="h-80" />
+   544→        ) : dailyEmpty ? (
+   545→          <EmptyState
+   546→            icon={CalendarClock}
+   547→            title="No activity in this period"
+   548→            description="Log income or expenses to see the rhythm of your spending."
+   549→          />
+   550→        ) : (
+   551→          <div className="h-80">
+   552→            <ResponsiveContainer width="100%" height="100%">
+   553→              <BarChart data={dailySpending} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+   554→                <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
+   555→                <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} interval="preserveStartEnd" />
+   556→                <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+   557→                <Tooltip content={<MoneyTooltip money={money} />} cursor={CURSOR_FILL} />
+   558→                <Legend iconType="circle" wrapperStyle={{ fontSize: 11, paddingTop: 6 }} formatter={legendText} />
+   559→                <Bar dataKey="expenses" name="Expenses" fill={EXPENSE_HEX} radius={[3, 3, 0, 0]} maxBarSize={18} />
+   560→                <Bar dataKey="income" name="Income" fill={INCOME_HEX} radius={[3, 3, 0, 0]} maxBarSize={18} />
+   561→              </BarChart>
+   562→            </ResponsiveContainer>
+   563→          </div>
+   564→        )}
+   565→      </SectionCard>
+   566→
+   567→      {/* ---- Category-wise analysis + income sources ---- */}
+   568→      <div className="grid gap-4 items-start lg:grid-cols-2">
+   569→        <SectionCard icon={Tags} title="Category-wise Expense Analysis" description="Top 8 expense categories by amount">
+   570→          {isLoading ? (
+   571→            <ChartSkeleton className="h-80" />
+   572→          ) : topCategories.length === 0 ? (
+   573→            <EmptyState
+   574→              icon={Tags}
+   575→              title="No expense categories yet"
+   576→              description="Categorised spending shows up here as soon as you log expenses."
+   577→            />
+   578→          ) : (
+   579→            <div className="h-80">
+   580→              <ResponsiveContainer width="100%" height="100%">
+   581→                <BarChart data={topCategories} layout="vertical" margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
+   582→                  <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} horizontal={false} />
+   583→                  <XAxis type="number" tick={AXIS_TICK} axisLine={false} tickLine={false} tickFormatter={compactMoney} />
+   584→                  <YAxis type="category" dataKey="name" tick={AXIS_TICK} axisLine={false} tickLine={false} width={104} />
+   585→                  <Tooltip content={<MoneyTooltip money={money} />} cursor={CURSOR_FILL} />
+   586→                  <Bar dataKey="amount" name="Spent" radius={[0, 4, 4, 0]} maxBarSize={16}>
+   587→                    {topCategories.map((c) => <Cell key={c.name} fill={expenseColor(c.name)} />)}
+   588→                  </Bar>
+   589→                </BarChart>
+   590→              </ResponsiveContainer>
+   591→            </div>
+   592→          )}
+   593→        </SectionCard>
+   594→
+   595→        <SectionCard icon={Wallet} title="Income Source Breakdown" description="Where your money came from in this period">
+   596→          {isLoading ? (
+   597→            <ChartSkeleton />
+   598→          ) : incomeBySource.length === 0 ? (
+   599→            <EmptyState
+   600→              icon={Wallet}
+   601→              title="No income in this period"
+   602→              description="Record income to see which sources contribute the most."
+   603→            />
+   604→          ) : (
+   605→            <>
+   606→              <div className="h-72">
+   607→                <ResponsiveContainer width="100%" height="100%">
+   608→                  <PieChart>
+   609→                    <Tooltip content={<PieTooltip money={money} />} />
+   610→                    <Pie
+   611→                      data={incomeBySource}
+   612→                      dataKey="amount"
+   613→                      nameKey="name"
+   614→                      innerRadius="58%"
+   615→                      outerRadius="86%"
+   616→                      paddingAngle={2}
+   617→                      stroke="var(--card)"
+   618→                      strokeWidth={1}
+   619→                    >
+   620→                      {incomeBySource.map((c) => <Cell key={c.name} fill={incomeColor(c.name)} />)}
+   621→                    </Pie>
+   622→                  </PieChart>
+   623→                </ResponsiveContainer>
+   624→              </div>
+   625→              <LegendRows rows={incomeBySource} colors={incomeColor} money={money} />
+   626→            </>
+   627→          )}
+   628→        </SectionCard>
+   629→      </div>
+   630→
+   631→      {/* ---- Detailed category breakdown ---- */}
+   632→      <SectionCard
+   633→        icon={Receipt}
+   634→        title="Detailed Category Breakdown"
+   635→        description="Every expense category with counts, totals and share of outflow — click a column to sort"
+   636→      >
+   637→        {isLoading ? (
+   638→          <div className="space-y-2.5">
+   639→            {[0, 1, 2, 3, 4].map((i) => (
+   640→              <div key={i} className="flex items-center gap-4 px-3">
+   641→                <Skeleton className="h-6 w-32 rounded-full" />
+   642→                <Skeleton className="h-4 w-10" />
+   643→                <Skeleton className="ml-auto h-4 w-24" />
+   644→                <Skeleton className="h-4 w-24" />
+   645→              </div>
+   646→            ))}
+   647→          </div>
+   648→        ) : expenseByCategory.length === 0 ? (
+   649→          <EmptyState
+   650→            icon={Receipt}
+   651→            title="No expense categories to break down"
+   652→            description="Record a few expenses and this ledger fills in automatically."
+   653→          />
+   654→        ) : (
+   655→          <div className="overflow-x-auto rounded-lg border border-border/60">
+   656→            <Table>
+   657→              <TableHeader>
+   658→                <TableRow className="hover:bg-transparent">
+   659→                  <TableHead>
+   660→                    <SortHeader label="Category" sortKey="name" sort={sort} onSort={toggleSort} />
+   661→                  </TableHead>
+   662→                  <TableHead className="text-center">
+   663→                    <SortHeader label="Transactions" sortKey="count" sort={sort} onSort={toggleSort} />
+   664→                  </TableHead>
+   665→                  <TableHead className="text-right">
+   666→                    <SortHeader label="Total Spent" sortKey="amount" sort={sort} onSort={toggleSort} />
+   667→                  </TableHead>
+   668→                  <TableHead className="text-right">
+   669→                    <SortHeader label="% of Outflow" sortKey="percentage" sort={sort} onSort={toggleSort} />
+   670→                  </TableHead>
+   671→                </TableRow>
+   672→              </TableHeader>
+   673→              <TableBody>
+   674→                {sortedCategories.map((c) => (
+   675→                  <TableRow key={c.name}>
+   676→                    <TableCell><CategoryBadge category={{ name: c.name, type: "EXPENSE", color: c.color }} /></TableCell>
+   677→                    <TableCell className="text-center">
+   678→                      <span className="yoca-numeric text-xs text-muted-foreground">{c.count}</span>
+   679→                    </TableCell>
+   680→                    <TableCell className="text-right">
+   681→                      <span className="yoca-numeric text-sm font-semibold">{fin.money(c.amount)}</span>
+   682→                    </TableCell>
+   683→                    <TableCell className="text-right">
+   684→                      <div className="flex items-center justify-end gap-2.5">
+   685→                        <span className="yoca-numeric w-12 text-xs text-muted-foreground">{c.percentage.toFixed(1)}%</span>
+   686→                        <span className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:block" aria-hidden="true">
+   687→                          <span
+   688→                            className="block h-full rounded-full"
+   689→                            style={{ width: `${Math.min(c.percentage, 100)}%`, backgroundColor: expenseColor(c.name) }}
+   690→                          />
+   691→                        </span>
+   692→                      </div>
+   693→                    </TableCell>
+   694→                  </TableRow>
+   695→                ))}
+   696→              </TableBody>
+   697→            </Table>
+   698→          </div>
+   699→        )}
+   700→      </SectionCard>
+   701→
+   702→      {/* ---- Financial insights ---- */}
+   703→      <SectionCard icon={Sparkles} title="Financial Insights" description="Automatically generated observations about your money">
+   704→        {isLoading ? (
+   705→          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+   706→            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+   707→          </div>
+   708→        ) : insights.length === 0 ? (
+   709→          <EmptyState
+   710→            icon={Sparkles}
+   711→            title="Not enough data yet"
+   712→            description="Insights appear once you record a few transactions."
+   713→          />
+   714→        ) : (
+   715→          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+   716→            {insights.map((ins) => {
+   717→              const Icon = INSIGHT_ICONS[ins.icon] ?? Sparkles;
+   718→              const tone = INSIGHT_TONES[ins.tone];
+   719→              return (
+   720→                <div key={ins.id} className="rounded-xl border border-border/60 bg-card/60 p-4">
+   721→                  <div className="flex items-start gap-3">
+   722→                    <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border", tone.box)}>
+   723→                      <Icon size={16} aria-hidden="true" />
+   724→                    </span>
+   725→                    <div className="min-w-0">
+   726→                      <p className={cn("text-sm font-semibold", tone.title)}>{ins.title}</p>
+   727→                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{ins.text}</p>
+   728→                    </div>
+   729→                  </div>
+   730→                </div>
+   731→              );
+   732→            })}
+   733→          </div>
+   734→        )}
+   735→      </SectionCard>
+   736→
+   737→      {/* ---- Monthly summary ---- */}
+   738→      <MonthlySummarySection />
+   739→    </div>
+   740→  );
+   741→}
+   742→
+   743→// ---------- helper components ----------
+   744→
+   745→function PrevDelta({ current, previous, invert = false, money }: {
+   746→  current: number;
+   747→  previous: number;
+   748→  invert?: boolean;
+   749→  money: (n: number) => string;
+   750→}) {
+   751→  if (previous === 0 && current === 0) return <span>no change vs previous period</span>;
+   752→  if (previous === 0) return <span className="font-medium text-primary">new vs previous period</span>;
+   753→  const diff = current - previous;
+   754→  if (diff === 0) return <span>flat vs previous period</span>;
+   755→  const up = diff > 0;
+   756→  const good = invert ? !up : up;
+   757→  const pct = Math.abs((diff / previous) * 100);
+   758→  return (
+   759→    <span className={cn("font-medium", good ? "text-income" : "text-expense")}>
+   760→      {up ? "▲" : "▼"} {money(Math.abs(diff))} ({pct >= 999 ? "999+" : pct.toFixed(0)}%) vs previous period
+   761→    </span>
+   762→  );
+   763→}
+   764→
+   765→function SortHeader({ label, sortKey, sort, onSort }: {
+   766→  label: string;
+   767→  sortKey: SortKey;
+   768→  sort: SortState;
+   769→  onSort: (key: SortKey) => void;
+   770→}) {
+   771→  const active = sort.key === sortKey;
+   772→  const Icon = active ? (sort.dir === "asc" ? ArrowUp : ArrowDown) : ArrowDownUp;
+   773→  return (
+   774→    <button
+   775→      type="button"
+   776→      onClick={() => onSort(sortKey)}
+   777→      aria-label={`Sort by ${label}${active ? `, currently ${sort.dir === "asc" ? "ascending" : "descending"}` : ""}`}
+   778→      className={cn(
+   779→        "inline-flex items-center gap-1 text-[0.7rem] uppercase tracking-wider transition-colors hover:text-foreground",
+   780→        active && "text-foreground"
+   781→      )}
+   782→    >
+   783→      {label}
+   784→      <Icon size={12} className={active ? "text-primary" : "opacity-40"} aria-hidden="true" />
+   785→    </button>
+   786→  );
+   787→}
+   788→
+   789→function MomDelta({ current, previous, goodWhenUp = true, format }: {
+   790→  current: number;
+   791→  previous: number;
+   792→  goodWhenUp?: boolean;
+   793→  format: (n: number) => string;
+   794→}) {
+   795→  if (previous === 0 && current === 0) return <span className="text-muted-foreground">no activity to compare</span>;
+   796→  const diff = current - previous;
+   797→  if (diff === 0) return <span className="text-muted-foreground">same as last month</span>;
+   798→  const up = diff > 0;
+   799→  const good = goodWhenUp ? up : !up;
+   800→  return (
+   801→    <span className={cn("font-medium", good ? "text-income" : "text-expense")}>
+   802→      {up ? "▲" : "▼"} {format(Math.abs(diff))} vs last month
+   803→    </span>
+   804→  );
+   805→}
+   806→
+   807→function StatTile({ label, value, valueClass, children }: {
+   808→  label: string;
+   809→  value: string;
+   810→  valueClass?: string;
+   811→  children?: React.ReactNode;
+   812→}) {
+   813→  return (
+   814→    <div className="rounded-lg border border-border/60 bg-muted/25 p-3.5">
+   815→      <p className="text-[0.65rem] uppercase tracking-wider text-muted-foreground">{label}</p>
+   816→      <p className={cn("mt-1 truncate text-lg font-bold yoca-numeric", valueClass)} title={value}>{value}</p>
+   817→      <div className="mt-1.5 text-[0.65rem] text-muted-foreground">{children}</div>
+   818→    </div>
+   819→  );
+   820→}
+   821→
+   822→// ---------- monthly summary with exports ----------
+   823→
+   824→function MonthlySummarySection() {
+   825→  const fin = useFin();
+   826→  const [month, setMonth] = useState<string>(() => localMonthKey());
+   827→  const [pdfBusy, setPdfBusy] = useState(false);
+   828→  const { data: ms, isLoading } = useMonthlySummary(month);
+   829→  const money = fin.money;
+   830→  const monthLabelLong = ms?.label ?? formatMonth(month, true);
+   831→
+   832→  const downloadCsv = () => {
+   833→    downloadFile(`/api/export?month=${month}`, `yoca-summary-${month}.csv`);
+   834→    toast.success(`CSV for ${monthLabelLong} downloaded.`);
+   835→  };
+   836→
+   837→  const downloadPdf = async () => {
+   838→    if (!ms || ms.transactions === 0) return;
+   839→    try {
+   840→      setPdfBusy(true);
+   841→      const { jsPDF } = await import("jspdf");
+   842→      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+   843→      // Standard PDF fonts cannot render the rupee sign — print bare numbers + a currency note.
+   844→      const symbol = getCurrencySymbol(fin.currency);
+   845→      const moneyPlain = (n: number) => fin.money(n).replace(symbol, "").trim();
+   846→      const signedMoney = (n: number) => `${n >= 0 ? "+" : "-"}${moneyPlain(Math.abs(n))}`;
+   847→
+   848→      doc.setFillColor(34, 211, 238);
+   849→      doc.rect(0, 0, 210, 4, "F");
+   850→
+   851→      doc.setFont("helvetica", "bold");
+   852→      doc.setFontSize(20);
+   853→      doc.setTextColor(15, 23, 42);
+   854→      doc.text("YOCA — Monthly Financial Summary", 105, 28, { align: "center" });
+   855→      doc.setFont("helvetica", "normal");
+   856→      doc.setFontSize(12);
+   857→      doc.setTextColor(100, 116, 139);
+   858→      doc.text(monthLabelLong, 105, 37, { align: "center" });
+   859→      doc.setDrawColor(203, 213, 225);
+   860→      doc.line(20, 45, 190, 45);
+   861→
+   862→      const rows: [string, string][] = [
+   863→        ["Total Income", moneyPlain(ms.income)],
+   864→        ["Total Expenses", moneyPlain(ms.expenses)],
+   865→        ["Net Savings", moneyPlain(ms.net)],
+   866→        ["Savings Rate", `${ms.savingsRate.toFixed(1)}%`],
+   867→        ["Top Expense Category", ms.topCategory ? `${ms.topCategory.name} — ${moneyPlain(ms.topCategory.amount)}` : "None"],
+   868→        ["Transactions Recorded", String(ms.transactions)],
+   869→      ];
+   870→      let y = 60;
+   871→      doc.setFontSize(12);
+   872→      for (const [label, value] of rows) {
+   873→        doc.setFont("helvetica", "normal");
+   874→        doc.setTextColor(71, 85, 105);
+   875→        doc.text(label, 20, y);
+   876→        doc.setFont("helvetica", "bold");
+   877→        doc.setTextColor(15, 23, 42);
+   878→        doc.text(value, 190, y, { align: "right" });
+   879→        y += 11;
+   880→        doc.setDrawColor(241, 245, 249);
+   881→        doc.line(20, y - 6.5, 190, y - 6.5);
+   882→      }
+   883→
+   884→      y += 6;
+   885→      doc.setFont("helvetica", "bold");
+   886→      doc.setFontSize(11);
+   887→      doc.setTextColor(15, 23, 42);
+   888→      doc.text("Compared to previous month", 20, y);
+   889→      y += 7;
+   890→      doc.setFont("helvetica", "normal");
+   891→      doc.setTextColor(71, 85, 105);
+   892→      const comps: [string, string][] = [
+   893→        ["Income", signedMoney(ms.income - ms.prev.income)],
+   894→        ["Expenses", signedMoney(ms.expenses - ms.prev.expenses)],
+   895→        ["Net savings", signedMoney(ms.net - ms.prev.net)],
+   896→        ["Transactions", `${ms.transactions - ms.prev.transactions >= 0 ? "+" : "-"}${Math.abs(ms.transactions - ms.prev.transactions)}`],
+   897→      ];
+   898→      for (const [label, value] of comps) {
+   899→        doc.text(`${label}: ${value}`, 20, y);
+   900→        y += 6;
+   901→      }
+   902→
+   903→      doc.setFontSize(9);
+   904→      doc.setTextColor(148, 163, 184);
+   905→      doc.text("YOCA — Your Money. Your Control.", 105, 288, { align: "center" });
+   906→      doc.text(`All amounts in ${fin.currency}. Generated ${new Date().toLocaleDateString()}.`, 105, 293, { align: "center" });
+   907→
+   908→      doc.save(`yoca-summary-${month}.pdf`);
+   909→      toast.success(`PDF for ${monthLabelLong} downloaded.`);
+   910→    } catch {
+   911→      toast.error("Could not generate the PDF. Please try again.");
+   912→    } finally {
+   913→      setPdfBusy(false);
+   914→    }
+   915→  };
+   916→
+   917→  const hasData = !!ms && ms.transactions > 0;
+   918→
+   919→  return (
+   920→    <SectionCard
+   921→      icon={CalendarDays}
+   922→      title="Monthly Summary"
+   923→      description="Any month, compared with the previous one — export as CSV or PDF"
+   924→    >
+   925→      {isLoading ? (
+   926→        <div className="space-y-4">
+   927→          <div className="flex flex-wrap items-center justify-between gap-3">
+   928→            <Skeleton className="h-8 w-48" />
+   929→            <div className="flex gap-2">
+   930→              <Skeleton className="h-8 w-28" />
+   931→              <Skeleton className="h-8 w-32" />
+   932→            </div>
+   933→          </div>
+   934→          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+   935→            {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-24 rounded-lg" />)}
+   936→          </div>
+   937→        </div>
+   938→      ) : (
+   939→        <div className="space-y-4">
+   940→          <div className="flex flex-wrap items-center justify-between gap-3">
+   941→            <div className="flex items-center gap-1.5">
+   942→              <Button
+   943→                variant="outline"
+   944→                size="icon"
+   945→                className="h-8 w-8"
+   946→                onClick={() => setMonth(addMonths(month, -1))}
+   947→                aria-label="Previous month"
+   948→              >
+   949→                <ChevronLeft size={15} />
+   950→              </Button>
+   951→              <span className="min-w-[9.5rem] text-center text-sm font-semibold">{monthLabelLong}</span>
+   952→              <Button
+   953→                variant="outline"
+   954→                size="icon"
+   955→                className="h-8 w-8"
+   956→                onClick={() => setMonth(addMonths(month, 1))}
+   957→                aria-label="Next month"
+   958→              >
+   959→                <ChevronRight size={15} />
+   960→              </Button>
+   961→              <Button
+   962→                variant="ghost"
+   963→                size="sm"
+   964→                className="ml-1"
+   965→                onClick={() => setMonth(localMonthKey())}
+   966→                disabled={month === localMonthKey()}
+   967→              >
+   968→                Today
+   969→              </Button>
+   970→            </div>
+   971→            {hasData && (
+   972→              <div className="flex items-center gap-2">
+   973→                <Button variant="outline" size="sm" onClick={downloadCsv}>
+   974→                  <Download size={14} className="mr-1.5" /> Download CSV
+   975→                </Button>
+   976→                <Button size="sm" onClick={() => void downloadPdf()} disabled={pdfBusy}>
+   977→                  {pdfBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <FileText size={14} className="mr-1.5" />}
+   978→                  Download PDF
+   979→                </Button>
+   980→              </div>
+   981→            )}
+   982→          </div>
+   983→
+   984→          {!ms || ms.transactions === 0 ? (
+   985→            <EmptyState
+   986→              icon={CalendarDays}
+   987→              title={`Nothing recorded in ${monthLabelLong}`}
+   988→              description="No income or expenses were logged in this month. Jump to another month with the arrows, or add a transaction."
+   989→            />
+   990→          ) : (
+   991→            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+   992→              <StatTile label="Income" value={fin.money(ms.income)} valueClass="text-income">
+   993→                <MomDelta current={ms.income} previous={ms.prev.income} format={money} />
+   994→              </StatTile>
+   995→              <StatTile label="Expenses" value={fin.money(ms.expenses)} valueClass="text-expense">
+   996→                <MomDelta current={ms.expenses} previous={ms.prev.expenses} format={money} goodWhenUp={false} />
+   997→              </StatTile>
+   998→              <StatTile label="Net Savings" value={fin.money(ms.net)} valueClass={ms.net >= 0 ? "text-income" : "text-expense"}>
+   999→                <MomDelta current={ms.net} previous={ms.prev.net} format={money} />
+  1000→              </StatTile>
+  1001→              <StatTile label="Savings Rate" value={`${ms.savingsRate.toFixed(1)}%`} valueClass="text-savings">
+  1002→                <MomDelta current={ms.savingsRate} previous={ms.prev.savingsRate} format={(n) => `${n.toFixed(1)} pts`} />
+  1003→              </StatTile>
+  1004→              <StatTile label="Top Expense Category" value={ms.topCategory?.name ?? "—"}>
+  1005→                <p>
+  1006→                  {ms.topCategory ? fin.money(ms.topCategory.amount) : "no expenses"}
+  1007→                  <span className="block">prev: {ms.prev.topCategory?.name ?? "—"}</span>
+  1008→                </p>
+  1009→              </StatTile>
+  1010→              <StatTile label="Transactions" value={String(ms.transactions)}>
+  1011→                <MomDelta current={ms.transactions} previous={ms.prev.transactions} format={(n) => `${n}`} />
+  1012→              </StatTile>
+  1013→            </div>
+  1014→          )}
+  1015→        </div>
+  1016→      )}
+  1017→    </SectionCard>
+  1018→  );
+  1019→}
+  1020→

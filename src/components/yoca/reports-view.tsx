@@ -70,7 +70,7 @@ function compareRows(a: CategoryBreakdown, b: CategoryBreakdown, key: SortKey): 
 
 // ---------- chart building blocks ----------
 
-function ChartSkeleton({ className = "h-72" }: { className?: string }) {
+function ChartSkeleton({ className = "h-56 min-[400px]:h-64 sm:h-72" }: { className?: string }) {
   return <div className={cn("animate-pulse rounded-xl bg-muted/40", className)} aria-hidden="true" />;
 }
 
@@ -237,7 +237,7 @@ export function ReportsView() {
       : { key, dir: key === "name" ? "asc" : "desc" }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* ---- Period filter bar ---- */}
       <section
         aria-label="Report period filter"
@@ -245,7 +245,14 @@ export function ReportsView() {
       >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Report period">
+            {/* Below md: single-row snap scroller (yoca-hscroll). The `!` variants
+                neutralize the unlayered .yoca-hscroll at md+ so desktop keeps its
+                exact wrapping, non-scrolling layout. */}
+            <div
+              className="yoca-hscroll max-md:-mx-1 max-md:px-1 max-md:py-0.5 md:flex md:flex-wrap! md:overflow-visible! gap-1.5"
+              role="group"
+              aria-label="Report period"
+            >
               {RANGE_PILLS.map((p) => (
                 <button
                   key={p.key}
@@ -253,7 +260,7 @@ export function ReportsView() {
                   onClick={() => setRangeKey(p.key)}
                   aria-pressed={rangeKey === p.key}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                    "whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
                     rangeKey === p.key
                       ? "border-primary/50 bg-primary/12 text-primary"
                       : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
@@ -287,7 +294,7 @@ export function ReportsView() {
                   type="date"
                   value={customFrom}
                   onChange={(e) => setCustomFrom(e.target.value)}
-                  className="h-9 w-40 yoca-numeric"
+                  className="h-9 w-full sm:w-40 yoca-numeric"
                   aria-label="Custom range start date"
                 />
               </div>
@@ -300,7 +307,7 @@ export function ReportsView() {
                   type="date"
                   value={customTo}
                   onChange={(e) => setCustomTo(e.target.value)}
-                  className="h-9 w-40 yoca-numeric"
+                  className="h-9 w-full sm:w-40 yoca-numeric"
                   aria-label="Custom range end date"
                 />
               </div>
@@ -378,7 +385,7 @@ export function ReportsView() {
             />
           ) : (
             <>
-              <div className="h-72">
+              <div className="h-56 min-[400px]:h-64 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Tooltip content={<PieTooltip money={money} />} />
@@ -418,7 +425,7 @@ export function ReportsView() {
             />
           ) : (
             <div className="space-y-2.5">
-              <div className="h-72">
+              <div className="h-56 min-[400px]:h-64 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={monthlyTrend} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
@@ -447,7 +454,7 @@ export function ReportsView() {
           ) : trendEmpty ? (
             <EmptyState title="No income history yet" description="Add income transactions to see how your earnings move over time." />
           ) : (
-            <div className="h-72">
+            <div className="h-56 min-[400px]:h-64 sm:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
@@ -475,7 +482,7 @@ export function ReportsView() {
           ) : trendEmpty ? (
             <EmptyState title="No expense history yet" description="Add expense transactions to see how your spending moves over time." />
           ) : (
-            <div className="h-72">
+            <div className="h-56 min-[400px]:h-64 sm:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
@@ -503,7 +510,7 @@ export function ReportsView() {
           ) : trendEmpty ? (
             <EmptyState title="No savings history yet" description="Savings appear once you record income and expenses in the same months." />
           ) : (
-            <div className="h-72">
+            <div className="h-56 min-[400px]:h-64 sm:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
@@ -540,7 +547,7 @@ export function ReportsView() {
         description={dailyGranularity === "week" ? "Income and expenses aggregated by week" : "Income and expenses by day"}
       >
         {isLoading ? (
-          <ChartSkeleton className="h-80" />
+          <ChartSkeleton className="h-64 sm:h-80" />
         ) : dailyEmpty ? (
           <EmptyState
             icon={CalendarClock}
@@ -548,7 +555,7 @@ export function ReportsView() {
             description="Log income or expenses to see the rhythm of your spending."
           />
         ) : (
-          <div className="h-80">
+          <div className="h-64 sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={dailySpending} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
@@ -568,7 +575,7 @@ export function ReportsView() {
       <div className="grid gap-4 items-start lg:grid-cols-2">
         <SectionCard icon={Tags} title="Category-wise Expense Analysis" description="Top 8 expense categories by amount">
           {isLoading ? (
-            <ChartSkeleton className="h-80" />
+            <ChartSkeleton className="h-64 sm:h-80" />
           ) : topCategories.length === 0 ? (
             <EmptyState
               icon={Tags}
@@ -576,7 +583,7 @@ export function ReportsView() {
               description="Categorised spending shows up here as soon as you log expenses."
             />
           ) : (
-            <div className="h-80">
+            <div className="h-64 sm:h-80">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={topCategories} layout="vertical" margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} horizontal={false} />
@@ -603,7 +610,7 @@ export function ReportsView() {
             />
           ) : (
             <>
-              <div className="h-72">
+              <div className="h-56 min-[400px]:h-64 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Tooltip content={<PieTooltip money={money} />} />
@@ -652,50 +659,102 @@ export function ReportsView() {
             description="Record a few expenses and this ledger fills in automatically."
           />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border/60">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>
-                    <SortHeader label="Category" sortKey="name" sort={sort} onSort={toggleSort} />
-                  </TableHead>
-                  <TableHead className="text-center">
-                    <SortHeader label="Transactions" sortKey="count" sort={sort} onSort={toggleSort} />
-                  </TableHead>
-                  <TableHead className="text-right">
-                    <SortHeader label="Total Spent" sortKey="amount" sort={sort} onSort={toggleSort} />
-                  </TableHead>
-                  <TableHead className="text-right">
-                    <SortHeader label="% of Outflow" sortKey="percentage" sort={sort} onSort={toggleSort} />
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sortedCategories.map((c) => (
-                  <TableRow key={c.name}>
-                    <TableCell><CategoryBadge category={{ name: c.name, type: "EXPENSE", color: c.color }} /></TableCell>
-                    <TableCell className="text-center">
-                      <span className="yoca-numeric text-xs text-muted-foreground">{c.count}</span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <span className="yoca-numeric text-sm font-semibold">{fin.money(c.amount)}</span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2.5">
-                        <span className="yoca-numeric w-12 text-xs text-muted-foreground">{c.percentage.toFixed(1)}%</span>
-                        <span className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:block" aria-hidden="true">
-                          <span
-                            className="block h-full rounded-full"
-                            style={{ width: `${Math.min(c.percentage, 100)}%`, backgroundColor: expenseColor(c.name) }}
-                          />
-                        </span>
-                      </div>
-                    </TableCell>
+          <>
+            {/* Phones: compact sort controls (table headers are md+ only). */}
+            <div
+              className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 mb-3"
+              role="group"
+              aria-label="Sort categories"
+            >
+              {([["name", "Name"], ["count", "Count"], ["amount", "Amount"], ["percentage", "%"]] as const).map(([key, label]) => {
+                const active = sort.key === key;
+                const Icon = active ? (sort.dir === "asc" ? ArrowUp : ArrowDown) : ArrowDownUp;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => toggleSort(key)}
+                    aria-pressed={active}
+                    className={cn(
+                      "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                      active
+                        ? "border-primary/50 bg-primary/12 text-primary"
+                        : "border-border text-muted-foreground"
+                    )}
+                  >
+                    {label}
+                    <Icon size={12} className={active ? "text-primary" : "opacity-40"} aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+            {/* Phones: category cards instead of the wide table. */}
+            <div className="md:hidden space-y-2">
+              {sortedCategories.map((c) => (
+                <div key={c.name} className="rounded-xl border border-border/70 bg-card/60 p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <CategoryBadge category={{ name: c.name, type: "EXPENSE", color: c.color }} />
+                    <span className="yoca-numeric shrink-0 text-sm font-semibold">{fin.money(c.amount)}</span>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between gap-3 text-[0.7rem] text-muted-foreground">
+                    <span><span className="yoca-numeric font-medium text-foreground">{c.count}</span> transactions</span>
+                    <span className="yoca-numeric font-medium">{c.percentage.toFixed(1)}%</span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <span
+                      className="block h-full rounded-full"
+                      style={{ width: `${Math.min(c.percentage, 100)}%`, backgroundColor: expenseColor(c.name) }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            {/* Tablet/desktop: the original sortable table, unchanged. */}
+            <div className="hidden md:block overflow-x-auto rounded-lg border border-border/60">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>
+                      <SortHeader label="Category" sortKey="name" sort={sort} onSort={toggleSort} />
+                    </TableHead>
+                    <TableHead className="text-center">
+                      <SortHeader label="Transactions" sortKey="count" sort={sort} onSort={toggleSort} />
+                    </TableHead>
+                    <TableHead className="text-right">
+                      <SortHeader label="Total Spent" sortKey="amount" sort={sort} onSort={toggleSort} />
+                    </TableHead>
+                    <TableHead className="text-right">
+                      <SortHeader label="% of Outflow" sortKey="percentage" sort={sort} onSort={toggleSort} />
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {sortedCategories.map((c) => (
+                    <TableRow key={c.name}>
+                      <TableCell><CategoryBadge category={{ name: c.name, type: "EXPENSE", color: c.color }} /></TableCell>
+                      <TableCell className="text-center">
+                        <span className="yoca-numeric text-xs text-muted-foreground">{c.count}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className="yoca-numeric text-sm font-semibold">{fin.money(c.amount)}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-2.5">
+                          <span className="yoca-numeric w-12 text-xs text-muted-foreground">{c.percentage.toFixed(1)}%</span>
+                          <span className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:block" aria-hidden="true">
+                            <span
+                              className="block h-full rounded-full"
+                              style={{ width: `${Math.min(c.percentage, 100)}%`, backgroundColor: expenseColor(c.name) }}
+                            />
+                          </span>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
       </SectionCard>
 

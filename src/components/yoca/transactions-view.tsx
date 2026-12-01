@@ -3,6 +3,9 @@
 // Transactions module: the full ledger page — live filters (search, type,
 // category, dates, amounts, sort), CSV import/export, details dialog and
 // pagination. Reuses TransactionsTable / TransactionDetailsDialog / CsvImportModal.
+//
+// Mobile (<768px): search + type segmented control + a Filters bottom sheet
+// (Drawer) replace the inline filter panel; the desktop panel is untouched.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useCategories, useTransactions } from "@/lib/hooks";
@@ -18,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -25,7 +29,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { Transaction, TxFilters, TxType } from "@/lib/types";
 import {
-  ChevronLeft, ChevronRight, Download, Eraser, Plus, Receipt, Search, TrendingDown, TrendingUp,
+  ChevronLeft, ChevronRight, Download, Eraser, Plus, Receipt, Search, SlidersHorizontal, TrendingDown, TrendingUp,
   Upload, Wallet,
 } from "lucide-react";
 
@@ -69,6 +73,7 @@ export function TransactionsView() {
 
   const [viewTx, setViewTx] = useState<Transaction | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const ledgerTopRef = useRef<HTMLDivElement | null>(null);
 
   // Debounce the free-text inputs (search + amount range). Any change also
@@ -196,7 +201,7 @@ export function TransactionsView() {
   const pageCount = Math.max(data?.pageCount ?? 1, 1);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* ---- Totals for the current filter ---- */}
       <div className="space-y-2.5">
         <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
@@ -247,9 +252,106 @@ export function TransactionsView() {
         description="Search, filter and manage every income and expense"
         contentClassName="space-y-5"
       >
-        {/* Toolbar */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        {/* Toolbar — mobile: search + type segmented + filters sheet trigger */}
+        <div className="space-y-2.5 md:hidden">
+          <div className="relative">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search description or notes…"
+              className="h-11 pl-9"
+              aria-label="Search transactions"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="grid flex-1 grid-cols-3 gap-1.5" role="group" aria-label="Filter by type">
+              {(["ALL", "INCOME", "EXPENSE"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => changeType(t)}
+                  aria-pressed={type === t}
+                  className={cn(
+                    "rounded-lg border py-2.5 text-xs font-medium transition-colors",
+                    type === t
+                      ? t === "INCOME"
+                        ? "border-income/50 bg-income/12 text-income"
+                        : t === "EXPENSE"
+                          ? "border-expense/50 bg-expense/12 text-expense"
+                          : "border-primary/50 bg-primary/12 text-primary"
+                      : "border-border text-muted-foreground"
+                  )}
+                >
+                  {t === "ALL" ? "All" : t === "INCOME" ? "Income" : "Expense"}
+                </button>
+              ))}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-[42px] shrink-0 gap-1.5 px-3.5"
+              onClick={() => setFiltersOpen(true)}
+              aria-label={`Open filters${activeFilterCount > 0 ? `, ${activeFilterCount} active` : ""}`}
+            >
+              <SlidersHorizontal size={15} />
+              <span className="text-xs font-medium">Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="ml-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[0.6rem] font-bold text-primary-foreground">
+                  {activeFilterCount}
+                </span>
+              )}
+            </Button>
+          </div>
+          <div className="grid grid-cols-[1fr_auto_auto] gap-2">
+            <Button
+              size="sm"
+              className="h-9"
+              onClick={() => useYocaStore.getState().openTxModal()}
+              aria-label="Add a new transaction"
+            >
+              <Plus size={15} className="mr-1" /> Add
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 px-3"
+              onClick={() => setImportOpen(true)}
+              aria-label="Import transactions from a CSV file"
+            >
+              <Upload size={15} />
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" className="h-9 px-3" aria-label="Export transactions as CSV">
+                  <Download size={15} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel>Export as CSV</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => exportCsv("all")}>
+                  <Download size={14} /> Export All
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportCsv("income")}>
+                  <Download size={14} /> Export Income Only
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportCsv("expense")}>
+                  <Download size={14} /> Export Expenses Only
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {/* Toolbar — md+: import/export/add row (unchanged) */}
+        <div className="hidden md:flex flex-col gap-2 md:flex-row md:items-center md:justify-end">
+          <div className="grid grid-cols-2 gap-2 md:flex md:items-center">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} aria-label="Import transactions from a CSV file">
               <Upload size={14} className="mr-1.5" />
               <span className="hidden sm:inline">Import CSV</span>
@@ -288,8 +390,8 @@ export function TransactionsView() {
           </Button>
         </div>
 
-        {/* Filters */}
-        <div className="space-y-3.5 rounded-xl border border-border/60 bg-muted/20 p-3.5 sm:p-4">
+        {/* Filters — md+: inline panel (unchanged); mobile opens the Drawer below */}
+        <div className="hidden md:block space-y-3.5 rounded-xl border border-border/60 bg-muted/20 p-3.5 sm:p-4">
           {/* Search + type */}
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div className="relative flex-1">
@@ -490,6 +592,129 @@ export function TransactionsView() {
           </div>
         )}
       </SectionCard>
+
+      {/* Mobile filter sheet — bottom Drawer with the full filter set.
+          Every control is live: changing anything here refetches immediately. */}
+      <Drawer open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <DrawerContent className="max-h-[88dvh]">
+          <DrawerHeader className="pb-0">
+            <DrawerTitle className="text-left text-base font-semibold">Filters</DrawerTitle>
+            <DrawerDescription className="text-left text-xs">
+              Results update live · {total} transaction{total === 1 ? "" : "s"} in view
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="space-y-4 overflow-y-auto px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+            {hasActiveFilters && (
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2.5">
+                <p className="text-xs font-medium text-primary">
+                  {activeFilterCount} active filter{activeFilterCount === 1 ? "" : "s"}
+                </p>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-2"
+                >
+                  <Eraser size={12} /> Clear all
+                </button>
+              </div>
+            )}
+
+            <div>
+              <Label htmlFor="txf-category-m" className="text-xs font-medium text-muted-foreground">Category</Label>
+              {categoriesLoading ? (
+                <Skeleton className="mt-1.5 h-11 w-full" />
+              ) : (
+                <Select value={categoryId} onValueChange={changeCategory}>
+                  <SelectTrigger id="txf-category-m" className="mt-1.5 h-11 w-full">
+                    <SelectValue placeholder="All Categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {type === "ALL" && categoryOptions.length > 0 && <SelectSeparator />}
+                    {categoryOptions.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name} <span className="text-muted-foreground">· {c.type === "INCOME" ? "Income" : "Expense"}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="txf-from-m" className="text-xs font-medium text-muted-foreground">From</Label>
+                <Input
+                  id="txf-from-m"
+                  type="date"
+                  value={from}
+                  max={to || undefined}
+                  onChange={(e) => changeFrom(e.target.value)}
+                  className="mt-1.5 h-11"
+                  aria-label="Filter from date"
+                />
+              </div>
+              <div>
+                <Label htmlFor="txf-to-m" className="text-xs font-medium text-muted-foreground">To</Label>
+                <Input
+                  id="txf-to-m"
+                  type="date"
+                  value={to}
+                  min={from || undefined}
+                  onChange={(e) => changeTo(e.target.value)}
+                  className="mt-1.5 h-11"
+                  aria-label="Filter to date"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="txf-sort-m" className="text-xs font-medium text-muted-foreground">Sort</Label>
+              <Select value={sort} onValueChange={(v) => changeSort(v as SortValue)}>
+                <SelectTrigger id="txf-sort-m" className="mt-1.5 h-11 w-full">
+                  <SelectValue placeholder="Date ↓" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SORT_OPTIONS.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="txf-min-m" className="text-xs font-medium text-muted-foreground">Min Amount</Label>
+                <Input
+                  id="txf-min-m"
+                  inputMode="decimal"
+                  value={minInput}
+                  onChange={(e) => setMinInput(e.target.value)}
+                  placeholder="0.00"
+                  className="mt-1.5 h-11 yoca-numeric"
+                  aria-label="Minimum amount filter"
+                />
+              </div>
+              <div>
+                <Label htmlFor="txf-max-m" className="text-xs font-medium text-muted-foreground">Max Amount</Label>
+                <Input
+                  id="txf-max-m"
+                  inputMode="decimal"
+                  value={maxInput}
+                  onChange={(e) => setMaxInput(e.target.value)}
+                  placeholder="Any"
+                  className="mt-1.5 h-11 yoca-numeric"
+                  aria-label="Maximum amount filter"
+                />
+              </div>
+            </div>
+
+            <Button variant="outline" className="w-full" onClick={() => setFiltersOpen(false)}>
+              Show {total} transaction{total === 1 ? "" : "s"}
+            </Button>
+          </div>
+        </DrawerContent>
+      </Drawer>
 
       <TransactionDetailsDialog
         transaction={viewTx}

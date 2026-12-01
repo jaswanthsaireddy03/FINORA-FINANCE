@@ -32,6 +32,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // maximumScale=1 stops iOS Safari's input-focus auto-zoom (pinch zoom is
+  // still allowed — Apple ignores this for user gestures); combined with
+  // viewport-fit=cover it keeps env(safe-area-inset-*) reporting real values
+  // on notched phones, which the mobile bottom navigation depends on.
+  maximumScale: 1,
+  viewportFit: "cover",
   themeColor: "#0e1526",
 };
 

@@ -296,7 +296,7 @@ export function CsvImportModal({ open, onOpenChange }: { open: boolean; onOpenCh
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto max-md:max-h-[94dvh]">
         <DialogHeader>
           <DialogTitle>Import Transactions</DialogTitle>
           <DialogDescription>Upload a CSV file to add many transactions at once.</DialogDescription>
@@ -540,7 +540,7 @@ export function CsvImportModal({ open, onOpenChange }: { open: boolean; onOpenCh
 
         {/* ---- footer per step ---- */}
         {step === 1 && (
-          <DialogFooter>
+          <DialogFooter className="max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button
               disabled={!parsed || parsed.rows.length === 0}
@@ -551,7 +551,7 @@ export function CsvImportModal({ open, onOpenChange }: { open: boolean; onOpenCh
           </DialogFooter>
         )}
         {step === 2 && (
-          <DialogFooter>
+          <DialogFooter className="max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button variant="outline" onClick={resetWizard}>
               <RotateCcw size={14} className="mr-1.5" /> Start Over
@@ -563,7 +563,7 @@ export function CsvImportModal({ open, onOpenChange }: { open: boolean; onOpenCh
           </DialogFooter>
         )}
         {step === 3 && (
-          <DialogFooter>
+          <DialogFooter className="max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
             {!confirmMut.isPending && result && (
               <>
                 <Button variant="outline" onClick={resetWizard}>Import another file</Button>

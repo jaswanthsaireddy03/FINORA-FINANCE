@@ -71,6 +71,13 @@ export function TransactionModal() {
   const categoryId = form.watch("categoryId");
   const { data: categories, isLoading: catsLoading } = useCategories(type);
 
+  // Keep the focused field visible above the mobile keyboard: the modal body is
+  // the only scroll container, so a short delayed scrollIntoView keeps the
+  // active input in view (the footer is grid-pinned and never scrolls away).
+  const keepVisible = (e: React.FocusEvent<HTMLElement>) => {
+    window.setTimeout(() => e.target?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
+  };
+
   // Reset the form whenever the modal opens (create vs edit).
   useEffect(() => {
     if (open) {
@@ -152,10 +159,10 @@ export function TransactionModal() {
     <>
       <Dialog open={open} onOpenChange={(o) => (o ? null : closeTxModal())}>
         {/* Shell: flex column with overflow-hidden so no child can ever paint
-            outside the modal. Width/height clamp responsively:
-            phone  calc(100% - 24px) / 92dvh · tablet 90vh · desktop 520px / 85vh. */}
+            outside the modal. On phones (<768px) the base Dialog renders this
+            as an edge-to-edge bottom sheet; sm+ keeps the centered 520px dialog. */}
         <DialogContent
-          className="flex w-[calc(100%-24px)] max-w-[calc(100%-24px)] flex-col gap-0 overflow-hidden p-0 sm:w-[520px] sm:max-w-[520px] max-h-[92dvh] sm:max-h-[90vh] lg:max-h-[85vh]"
+          className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-[520px] sm:max-w-[520px] max-h-[92dvh] sm:max-h-[90vh] lg:max-h-[85vh]"
         >
           <form
             onSubmit={form.handleSubmit(onSubmit)}
@@ -232,6 +239,7 @@ export function TransactionModal() {
                     autoComplete="off"
                     className="h-12 pl-10 pr-16 text-lg font-semibold yoca-numeric"
                     {...form.register("amount")}
+                    onFocus={keepVisible}
                   />
                   <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[0.65rem] text-muted-foreground uppercase tracking-wider">
                     {fin.currency}
@@ -322,7 +330,7 @@ export function TransactionModal() {
                 <Label htmlFor="tx-date">Date <span className="text-destructive">*</span></Label>
                 <div className="relative mt-1.5">
                   <CalendarDays size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                  <Input id="tx-date" type="date" className="pl-9" {...form.register("date")} />
+                  <Input id="tx-date" type="date" className="pl-9" {...form.register("date")} onFocus={keepVisible} />
                 </div>
                 {err("date")}
               </div>
@@ -333,7 +341,7 @@ export function TransactionModal() {
                 <div className="relative mt-1.5">
                   <FileText size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                   <Input id="tx-desc" placeholder={type === "INCOME" ? "e.g. October salary" : "e.g. Weekly groceries"} className="pl-9"
-                    {...form.register("description")} />
+                    {...form.register("description")} onFocus={keepVisible} />
                 </div>
                 {err("description")}
               </div>
@@ -341,7 +349,7 @@ export function TransactionModal() {
               {/* Notes (optional) */}
               <div>
                 <Label htmlFor="tx-notes">Notes <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                <Textarea id="tx-notes" rows={2} placeholder="Any additional details…" className="mt-1.5 resize-none" {...form.register("notes")} />
+                <Textarea id="tx-notes" rows={2} placeholder="Any additional details…" className="mt-1.5 resize-none" {...form.register("notes")} onFocus={keepVisible} />
                 {err("notes")}
               </div>
               </div>
@@ -356,8 +364,9 @@ export function TransactionModal() {
               />
             </div>
 
-            {/* ── Row 3: Footer — always visible, never scrolled away ── */}
-            <div className="flex items-center justify-end gap-2.5 border-t border-border/70 bg-background px-5 py-4 sm:px-6">
+            {/* ── Row 3: Footer — always visible, never scrolled away.
+                On phones it also clears the home-indicator safe area. ── */}
+            <div className="flex items-center justify-end gap-2.5 border-t border-border/70 bg-background px-5 py-4 sm:px-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
               <Button type="button" variant="ghost" onClick={closeTxModal} disabled={saveTx.isPending}>
                 Cancel
               </Button>

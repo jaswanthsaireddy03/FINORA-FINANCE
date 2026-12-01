@@ -90,7 +90,10 @@ export function CategoryManagerModal({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-lg max-h-[92dvh] flex flex-col p-0 gap-0">
+        {/* max-h + flex column: the middle content area is the only scrollable
+            region (min-h-0 lets it shrink inside the clamped sheet), so the
+            tabs and the Done footer always stay visible — desktop and mobile. */}
+        <DialogContent className="max-w-lg max-h-[92dvh] max-md:max-h-[94dvh] flex flex-col p-0 gap-0">
           <DialogHeader className="px-6 pt-6 pb-4 border-b border-border/70">
             <DialogTitle className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/12 text-primary border border-primary/25">
@@ -113,7 +116,7 @@ export function CategoryManagerModal({
             </Tabs>
           </div>
 
-          <div className="px-6 py-4 space-y-4 overflow-y-auto">
+          <div className="flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
             {/* Create / edit form */}
             <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3.5">
               <div className="flex items-center justify-between">
@@ -194,7 +197,7 @@ export function CategoryManagerModal({
             )}
           </div>
 
-          <div className="px-6 py-4 border-t border-border/70 flex justify-end">
+          <div className="border-t border-border/70 px-5 py-4 flex justify-end sm:px-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Done</Button>
           </div>
         </DialogContent>

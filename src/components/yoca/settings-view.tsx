@@ -27,7 +27,7 @@ import {
 export function SettingsView() {
   const user = useYocaStore((s) => s.user);
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-4 sm:space-y-6 max-w-3xl">
       <ProfileSection key={user?.id ?? "none"} />
       <SecuritySection />
       <FinancialPreferencesSection />
@@ -182,7 +182,7 @@ function SecuritySection() {
 
   return (
     <SectionCard icon={KeyRound} title="Security" description="Update your sign-in password">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-3 sm:gap-4 sm:grid-cols-3">
         <div>
           <Label htmlFor="cur-pass">Current Password</Label>
           <div className="relative mt-1.5">
@@ -249,7 +249,7 @@ function FinancialPreferencesSection() {
 
   return (
     <SectionCard icon={BadgeIndianRupee} title="Financial Preferences" description="Currency, dates and balance defaults">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:gap-4 sm:grid-cols-2">
         <div>
           <Label>Default Currency</Label>
           <Select value={currency} onValueChange={setCurrency}>
@@ -319,7 +319,7 @@ function FinancialPreferencesSection() {
           </p>
         </div>
       </div>
-      <div className="mt-5 flex items-center justify-between">
+      <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {dirty ? <Badge variant="secondary" className="bg-savings/12 text-savings border-savings/25">Unsaved changes</Badge> : <span />}
         <Button onClick={() => void save()} disabled={updateSettings.isPending || !dirty} className="font-medium">
           <Save size={14} className="mr-1.5" /> {updateSettings.isPending ? "Saving…" : "Save Preferences"}
@@ -477,7 +477,7 @@ function DataManagementSection() {
       </SectionCard>
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto max-md:max-h-[94dvh]">
           <DialogHeader>
             <DialogTitle className="text-destructive flex items-center gap-2">
               <TriangleAlert size={17} /> Delete your YOCA account?
@@ -503,7 +503,7 @@ function DataManagementSection() {
               />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <Button variant="ghost" onClick={() => setDeleteOpen(false)} disabled={deleting}>Cancel</Button>
             <Button variant="destructive" onClick={() => void deleteAccount()} disabled={deleting || !password || confirmText !== "DELETE"}>
               {deleting ? "Deleting…" : "Delete Everything"}

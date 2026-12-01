@@ -61,6 +61,13 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg",
+          // Mobile presentation (<768px): edge-to-edge bottom sheet with a
+          // slide-up entrance — the native app pattern. Desktop (lg+) and the
+          // centered-dialog look at md+ are completely unchanged.
+          "max-md:top-auto max-md:bottom-0 max-md:translate-y-0 max-md:max-w-none",
+          "max-md:rounded-b-none max-md:rounded-t-2xl max-md:border-b-0",
+          "max-md:data-[state=closed]:zoom-out-100 max-md:data-[state=open]:zoom-in-100",
+          "max-md:data-[state=closed]:slide-out-to-bottom-16 max-md:data-[state=open]:slide-in-from-bottom-16",
           className
         )}
         {...props}

@@ -285,3 +285,55 @@ html.light input[type="date"]::-webkit-calendar-picker-indicator {
 .yoca-pulse {
   animation: yoca-pulse-ring 2.4s ease-out infinite;
 }
+
+/* ---------- Mobile app shell (<768px) ----------
+ * Dedicated phone styles. Everything here is scoped to max-width: 767px so the
+ * desktop experience (1024px+) and the current tablet layout are untouched. */
+@media (max-width: 767px) {
+  html {
+    /* Stop iOS Safari from inflating text in landscape; native app feel. */
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    /* Mobile scrolls on exactly one axis — any stray horizontal overflow is
+     * clamped so cards/modals can never cause sideways page drift. */
+    overflow-x: clip;
+  }
+  body {
+    /* Smooth, inertial scrolling without double-rubber-banding against the
+     * fixed bottom navigation. */
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Momentum scrolling for the many internal scroll containers. */
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="drawer-content"],
+  [data-slot="scroll-area-viewport"] {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Hide scrollbars on decorative horizontal pill scrollers (period pills,
+ * filter chips). Scrolling stays possible, the chrome is just hidden. */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizontal snap scroller for chip/pill rows on phones. */
+.yoca-hscroll {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.yoca-hscroll > * {
+  scroll-snap-align: start;
+  flex-shrink: 0;
+}

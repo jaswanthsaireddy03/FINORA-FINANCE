@@ -25,14 +25,14 @@ function isRunningStandalone(): boolean {
 }
 
 /**
- * PWA install button.
+ * PWA install logic, shared by the InstallButton and the mobile profile menu.
  *
- * - Hidden when the app already runs standalone (installed).
+ * - Reports `standalone` when the app already runs installed.
  * - Uses the native `beforeinstallprompt` flow when the browser offers it.
- * - In contexts where the event never fires (e.g. sandboxed iframes), the same
- *   button is rendered and clicking it surfaces a manual-install hint toast.
+ * - In contexts where the event never fires (e.g. sandboxed iframes), calling
+ *   `promptInstall` surfaces a manual-install hint toast instead.
  */
-export function InstallButton({ className = "" }: { className?: string }) {
+export function useInstallPrompt() {
   const [canInstall, setCanInstall] = useState(false);
   const [standalone, setStandalone] = useState(false);
   const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
@@ -61,9 +61,7 @@ export function InstallButton({ className = "" }: { className?: string }) {
     };
   }, []);
 
-  if (standalone) return null;
-
-  const handleInstallClick = async () => {
+  const promptInstall = async () => {
     const deferredPrompt = deferredPromptRef.current;
     if (deferredPrompt && canInstall) {
       try {
@@ -80,13 +78,22 @@ export function InstallButton({ className = "" }: { className?: string }) {
     toast.info(FALLBACK_HINT);
   };
 
+  return { canInstall, standalone, promptInstall };
+}
+
+/** Topbar install button (desktop/tablet) built on the shared hook. */
+export function InstallButton({ className = "" }: { className?: string }) {
+  const { standalone, promptInstall } = useInstallPrompt();
+
+  if (standalone) return null;
+
   return (
     <Button
       variant="outline"
       size="sm"
       className={className}
       aria-label="Install App"
-      onClick={handleInstallClick}
+      onClick={() => void promptInstall()}
     >
       <Download size={14} />
       <span className="hidden sm:inline">Install App</span>

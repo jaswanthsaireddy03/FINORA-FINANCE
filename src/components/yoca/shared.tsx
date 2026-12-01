@@ -115,29 +115,40 @@ export function StatCard({
 }) {
   const a = ACCENTS[accent];
   return (
-    <Card className={cn("relative overflow-hidden yoca-card-glow", className)}>
+    <Card className={cn("relative overflow-hidden yoca-card-glow max-sm:py-0", className)}>
       <span className={cn("absolute inset-x-0 top-0 h-0.5", a.bar)} aria-hidden="true" />
-      <CardContent className="p-5">
+      {/* Mobile (<640px): the icon chip floats beside the TITLE (absolute) so
+       * the amount below gets the full card width — full numbers like
+       * ₹1,23,456.78 never truncate. Desktop (sm+) keeps the original
+       * side-by-side layout, pixel-identical. */}
+      <CardContent className="p-3.5 sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
+            <p className="pr-9 text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground sm:pr-0">{title}</p>
             {loading ? (
-              <Skeleton className="mt-2.5 h-8 w-32" />
+              <Skeleton className="mt-2 h-7 w-28 sm:mt-2.5 sm:h-8 sm:w-32" />
             ) : (
-              <p className="mt-1.5 text-2xl font-bold yoca-numeric truncate" title={value}>{value}</p>
+              <p className="mt-1.5 text-[1.05rem] leading-tight font-bold yoca-numeric truncate sm:text-2xl" title={value}>{value}</p>
             )}
             {(sub || badge) && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:mt-2.5 sm:gap-2">
                 {badge}
                 {sub}
               </div>
             )}
           </div>
-          <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border", a.icon)}>
-            <Icon size={18} aria-hidden="true" />
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-center rounded-lg border sm:rounded-xl",
+              "max-sm:absolute max-sm:right-3.5 max-sm:top-3.5 max-sm:h-7 max-sm:w-7 sm:h-10 sm:w-10",
+              a.icon
+            )}
+          >
+            <Icon size={14} className="sm:hidden" aria-hidden="true" />
+            <Icon size={18} className="hidden sm:block" aria-hidden="true" />
           </div>
         </div>
-        {action && <div className="mt-3.5 pt-3.5 border-t border-border/70">{action}</div>}
+        {action && <div className="mt-3 border-t border-border/70 pt-3 sm:mt-3.5 sm:pt-3.5">{action}</div>}
       </CardContent>
     </Card>
   );
@@ -155,22 +166,25 @@ export function SectionCard({
   icon?: LucideIcon;
 }) {
   return (
-    <Card className={cn("yoca-card-glow", className)}>
-      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-4">
-        <div className="flex items-center gap-3 min-w-0">
+    <Card className={cn("yoca-card-glow max-sm:py-4", className)}>
+      {/* Mobile (<640px): long titles + action buttons wrap onto separate lines
+       * instead of squeezing each other, and the content inset is 16px so list
+       * cards keep their width; sm+ layout is unchanged. */}
+      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-3 max-sm:flex-wrap max-sm:px-4 sm:pb-4">
+        <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
           {Icon && (
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary border border-primary/20">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary border border-primary/20">
               <Icon size={17} aria-hidden="true" />
             </div>
           )}
           <div className="min-w-0">
-            <CardTitle className="text-base font-semibold truncate">{title}</CardTitle>
-            {description && <p className="text-xs text-muted-foreground mt-0.5 truncate">{description}</p>}
+            <CardTitle className="truncate text-[0.95rem] font-semibold sm:text-base">{title}</CardTitle>
+            {description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center justify-end gap-1.5 max-sm:justify-start sm:gap-2">{actions}</div>}
       </CardHeader>
-      <CardContent className={cn("pt-0", contentClassName)}>{children}</CardContent>
+      <CardContent className={cn("pt-0 max-sm:px-4", contentClassName)}>{children}</CardContent>
     </Card>
   );
 }
@@ -187,7 +201,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 px-6 py-10 text-center", className)}>
+    <div className={cn("flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-8 text-center sm:px-6 sm:py-10", className)}>
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary border border-primary/20">
         <Icon size={20} aria-hidden="true" />
       </div>

@@ -103,7 +103,7 @@ export function RecurringModal({ open, onOpenChange, editRecurring }: { open: bo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[92dvh] overflow-y-auto">
+      <DialogContent className="max-w-lg max-h-[92dvh] overflow-y-auto max-md:max-h-[94dvh]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5">
             <span className={cn(
@@ -145,7 +145,7 @@ export function RecurringModal({ open, onOpenChange, editRecurring }: { open: bo
             })}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="rec-amount">Amount <span className="text-destructive">*</span></Label>
               <Input id="rec-amount" inputMode="decimal" placeholder="0.00" className="mt-1.5 yoca-numeric font-semibold" {...form.register("amount")} />
@@ -220,7 +220,7 @@ export function RecurringModal({ open, onOpenChange, editRecurring }: { open: bo
             <Textarea id="rec-notes" rows={2} className="mt-1.5 resize-none" placeholder="Details…" {...form.register("notes")} />
           </div>
 
-          <div className="flex justify-end gap-2.5 pt-1">
+          <div className="flex justify-end gap-2.5 pt-1 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saveRecurring.isPending}>Cancel</Button>
             <Button type="submit" disabled={saveRecurring.isPending} className="font-semibold min-w-36">
               {saveRecurring.isPending ? "Saving…" : editRecurring ? "Save Changes" : "Create Recurring"}

@@ -36,7 +36,7 @@ export function TransactionDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto max-md:max-h-[94dvh]">
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between gap-3 pr-8">
             <span className="truncate">{tx.description}</span>
@@ -60,7 +60,7 @@ export function TransactionDetailsDialog({
           <DetailRow icon={CalendarDays} label="Recorded">{fin.date(tx.createdAt)}</DetailRow>
         </div>
 
-        <div className="flex justify-end gap-2 mt-2">
+        <div className="flex justify-end gap-2 mt-2 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <Button
             variant="outline"
             onClick={() => {
