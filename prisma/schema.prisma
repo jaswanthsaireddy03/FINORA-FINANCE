@@ -14,6 +14,7 @@ model User {
   email        String    @unique
   name         String
   passwordHash String
+  role         String    @default("USER") // "USER" | "ADMIN"
   avatarUrl    String?
   resetCode    String?
   resetCodeExp DateTime?

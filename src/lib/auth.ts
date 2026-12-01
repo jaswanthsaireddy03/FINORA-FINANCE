@@ -126,6 +126,7 @@ export const publicUser = (u: User) => ({
   id: u.id,
   name: u.name,
   email: u.email,
+  role: u.role,
   avatarUrl: u.avatarUrl,
   createdAt: u.createdAt,
 });
