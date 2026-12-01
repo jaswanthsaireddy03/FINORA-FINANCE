@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { CATEGORY_COLOR_PALETTE } from "@/lib/constants";
+import { isPaletteColor } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Category name is required").max(40),
   type: z.enum(["INCOME", "EXPENSE"]),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).refine((c) => CATEGORY_COLOR_PALETTE.includes(c.toUpperCase()), "Pick a color from the palette"),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).refine(isPaletteColor, "Pick a color from the palette"),
 });
 
 export async function GET(req: NextRequest) {

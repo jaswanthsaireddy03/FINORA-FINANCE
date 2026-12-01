@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { CATEGORY_COLOR_PALETTE } from "@/lib/constants";
+import { isPaletteColor } from "@/lib/constants";
 
 const updateSchema = z.object({
   name: z.string().trim().min(1, "Category name is required").max(40).optional(),
@@ -24,7 +24,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
     }
     const data = parsed.data;
-    if (data.color && !CATEGORY_COLOR_PALETTE.includes(data.color.toUpperCase())) {
+    if (data.color && !isPaletteColor(data.color)) {
       return NextResponse.json({ error: "Pick a color from the palette" }, { status: 400 });
     }
     if (data.name) {

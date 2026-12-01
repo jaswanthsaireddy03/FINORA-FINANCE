@@ -73,6 +73,14 @@ export const CATEGORY_COLOR_PALETTE = [
   "#a855f7", "#64748b",
 ];
 
+// Case-insensitive palette membership check. The palette above is lowercase
+// while the database stores colors UPPERCASE, so comparing raw strings with
+// includes() silently rejects every valid color — always normalise both sides.
+export function isPaletteColor(color: string): boolean {
+  const c = color.trim().toLowerCase();
+  return CATEGORY_COLOR_PALETTE.some((p) => p.toLowerCase() === c);
+}
+
 export const FREQUENCY_LABELS: Record<string, string> = {
   DAILY: "Daily",
   WEEKLY: "Weekly",
