@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
 
     const settings = await ensureSettings(user.id);
     await setSessionCookie(user.id);
-    return NextResponse.json({ user: publicUser(user), settings });
+    return NextResponse.json({ user: publicUser(user), settings }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (err) {
     console.error("login error", err);
     return NextResponse.json({ error: "Sign in failed. Please try again." }, { status: 500 });

@@ -61,6 +61,16 @@ export function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
     setBusy(true);
     try {
       await api("/api/auth/login", { method: "POST", body: JSON.stringify(values) });
+      // Verify the session actually established before declaring success: a
+      // signed-in state only counts when the server set the cookie AND the
+      // browser accepted it (cross-site frames can silently drop cookies).
+      const me = await api<{ user: { id: string } | null }>("/api/auth/me");
+      if (!me.user) {
+        throw new ApiError(
+          "Signed in, but your browser blocked the session cookie. Allow cookies for this site (including in embedded preview frames) and try again.",
+          401,
+        );
+      }
       toast.success("Welcome back!");
       onAuthed();
     } catch (err) {
@@ -77,6 +87,13 @@ export function AuthScreen({ onAuthed }: { onAuthed: () => void }) {
         method: "POST",
         body: JSON.stringify({ name: values.name, email: values.email, password: values.password }),
       });
+      // The account exists now, but only a verified session counts as signed in.
+      const me = await api<{ user: { id: string } | null }>("/api/auth/me");
+      if (!me.user) {
+        setMode("signin");
+        toast.info("Account created, but your browser blocked the automatic sign-in cookie. Please sign in.");
+        return;
+      }
       toast.success("Account created. Welcome to YOCA!");
       onAuthed();
     } catch (err) {

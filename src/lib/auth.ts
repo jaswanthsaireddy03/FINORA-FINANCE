@@ -65,8 +65,16 @@ export async function setSessionCookie(userId: string) {
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // SameSite=Lax cookies are rejected by browsers inside cross-site iframes
+    // (e.g. the sandbox preview panel), which silently broke login: the API
+    // succeeded but the session cookie was never stored, so /api/auth/me kept
+    // returning null. SameSite=None + Secure + Partitioned (CHIPS) keeps the
+    // session working in embedded previews, top-level tabs, and even when
+    // third-party cookies are blocked. localhost counts as a trustworthy
+    // origin, so Secure cookies are accepted in local development too.
+    sameSite: "none",
+    secure: true,
+    partitioned: true,
     path: "/",
     maxAge,
   });
@@ -74,7 +82,16 @@ export async function setSessionCookie(userId: string) {
 
 export async function clearSessionCookie() {
   const store = await cookies();
-  store.set(SESSION_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
+  // Attributes must mirror setSessionCookie so partitioned cookies are matched
+  // and actually removed on sign-out.
+  store.set(SESSION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "none",
+    secure: true,
+    partitioned: true,
+    path: "/",
+    maxAge: 0,
+  });
 }
 
 /** Returns the authenticated user or null. All private data is scoped to this user. */
