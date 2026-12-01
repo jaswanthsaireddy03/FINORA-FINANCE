@@ -36,16 +36,31 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+/* Layout contract (see repo docs / modal spec):
+ * ┌──────────────────────────────────────────────┐  DialogContent  — flex column,
+ * │  HEADER (row 1: auto)                        │  overflow-hidden, p-0, gap-0.
+ * │ ──────────────────────────────────────────── │  form is an explicit CSS GRID
+ * │  BODY (row 2: minmax(0,1fr))  ← scrolls      │  with rows [auto minmax(0,1fr)
+ * │   ├ Expense/Income toggle                    │  auto]: the middle track is
+ * │   ├ Amount                                   │  hard-clamped to the remaining
+ * │   ├ Category box ─ grid scroll ≤ 190px       │  space, so its content can
+ * │   ├ Date                                     │  never push the footer out or
+ * │   ├ Description                              │  paint behind other fields.
+ * │   └ Notes                                    │  The category grid has its own
+ * ├──────────────────────────────────────────────┤  max-height + overflow on the
+ * │  FOOTER (row 3: auto) — always visible       │  SAME element → independent
+ * └──────────────────────────────────────────────┘  scrolling, no overlap.     */
 export function TransactionModal() {
   const { open, editTx, defaultType } = useYocaStore((s) => s.txModal);
   const closeTxModal = useYocaStore((s) => s.closeTxModal);
   const [manageOpen, setManageOpen] = useState(false);
   const saveTx = useSaveTransaction();
   const fin = useFin();
-  // Scroll-affordance for the category grid: show a soft fade while more
-  // categories exist below the fold of the grid's own scroll area.
+  // Scroll affordances: soft fades hinting more content below the fold of
+  // (a) the category grid's own scroll area and (b) the form body scroll area.
   const catScrollRef = useRef<HTMLDivElement>(null);
   const [catsAtBottom, setCatsAtBottom] = useState(true);
+  const [bodyAtBottom, setBodyAtBottom] = useState(true);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -53,6 +68,7 @@ export function TransactionModal() {
   });
 
   const type = form.watch("type");
+  const categoryId = form.watch("categoryId");
   const { data: categories, isLoading: catsLoading } = useCategories(type);
 
   // Reset the form whenever the modal opens (create vs edit).
@@ -94,6 +110,12 @@ export function TransactionModal() {
     setCatsAtBottom(el.scrollHeight - el.clientHeight <= 8);
   }, [open, cats, type]);
 
+  // When the modal opens, the body always starts at the top (fresh mount),
+  // so the bottom fade only shows once there is content below the fold.
+  useEffect(() => {
+    if (open) setBodyAtBottom(false);
+  }, [open]);
+
   const onSubmit = async (values: FormValues) => {
     try {
       await saveTx.mutateAsync({
@@ -129,14 +151,19 @@ export function TransactionModal() {
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => (o ? null : closeTxModal())}>
-        {/* Flex-column shell: fixed header, scrollable form body, fixed footer.
-            overflow-hidden guarantees no child can ever paint outside the modal. */}
+        {/* Shell: flex column with overflow-hidden so no child can ever paint
+            outside the modal. Width/height clamp responsively:
+            phone  calc(100% - 24px) / 92dvh · tablet 90vh · desktop 520px / 85vh. */}
         <DialogContent
-          className="flex w-[calc(100%-24px)] max-w-[calc(100%-24px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[500px] max-h-[92dvh] sm:max-h-[90vh] lg:max-h-[85vh]"
+          className="flex w-[calc(100%-24px)] max-w-[calc(100%-24px)] flex-col gap-0 overflow-hidden p-0 sm:w-[520px] sm:max-w-[520px] max-h-[92dvh] sm:max-h-[90vh] lg:max-h-[85vh]"
         >
-          <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex min-h-0 flex-1 flex-col">
-            {/* 1. Header — always visible */}
-            <DialogHeader className="shrink-0 border-b border-border/70 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            noValidate
+            className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto]"
+          >
+            {/* ── Row 1: Header — always visible, never scrolls away ── */}
+            <DialogHeader className="border-b border-border/70 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
               <DialogTitle className="flex items-center gap-2.5 pr-8 text-lg">
                 <span className={cn(
                   "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border",
@@ -153,9 +180,16 @@ export function TransactionModal() {
               </DialogDescription>
             </DialogHeader>
 
-            {/* 2–7. Form body — the only vertically scrolling area */}
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
-              {/* 2. Expense / Income selection */}
+            {/* ── Row 2: Form body — the ONLY vertically scrolling area ── */}
+            <div className="relative min-h-0">
+              <div
+                className="h-full space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  setBodyAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight <= 8);
+                }}
+              >
+              {/* Expense / Income selection */}
               <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Transaction type">
                 {(["EXPENSE", "INCOME"] as const).map((t) => {
                   const active = type === t;
@@ -184,7 +218,7 @@ export function TransactionModal() {
                 })}
               </div>
 
-              {/* 3. Amount */}
+              {/* Amount */}
               <div>
                 <Label htmlFor="tx-amount">Amount <span className="text-destructive">*</span></Label>
                 <div className="relative mt-1.5">
@@ -206,7 +240,7 @@ export function TransactionModal() {
                 {err("amount")}
               </div>
 
-              {/* 4. Category — compact grid with its own independent scroll area */}
+              {/* Category — compact grid in its own hard-clamped scroll box */}
               <div>
                 <div className="flex items-center justify-between">
                   <Label>{type === "INCOME" ? "Income Source" : "Category"} <span className="text-destructive">*</span></Label>
@@ -220,18 +254,21 @@ export function TransactionModal() {
                 </div>
                 {catsLoading ? (
                   <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                    {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}
+                    {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
                   </div>
                 ) : cats.length === 0 ? (
                   <p className="mt-2 text-xs text-muted-foreground">No categories yet — create one first.</p>
                 ) : (
-                  <div className="relative mt-2 rounded-xl border border-border/60">
-                    {/* max-height + overflow on the SAME element: reliable clamping
-                        and independent scrolling — the old ScrollArea's percentage
-                        viewport height was the cause of the overlap bug. */}
+                  <div className="relative mt-2 overflow-hidden rounded-xl border border-border bg-muted/20">
+                    {/* max-height + overflow-y on the SAME element: hard clamp
+                        sized to exactly FULL card rows (mobile 2 rows = 130px,
+                        desktop 3 rows = 192px), so the grid always cuts at a
+                        row boundary — never mid-card — and extra categories
+                        scroll INSIDE this box. It can never grow into the
+                        Date/Description/Notes sections below. */}
                     <div
                       ref={catScrollRef}
-                      className="max-h-[190px] overflow-y-auto overscroll-contain p-1.5"
+                      className="max-h-[130px] overflow-y-auto overscroll-contain p-1.5 sm:max-h-[192px]"
                       onScroll={(e) => {
                         const el = e.currentTarget;
                         setCatsAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight <= 8);
@@ -239,26 +276,28 @@ export function TransactionModal() {
                     >
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                         {cats.map((c) => {
-                          const active = form.watch("categoryId") === c.id;
+                          const active = categoryId === c.id;
                           return (
                             <button
                               key={c.id}
                               type="button"
                               onClick={() => form.setValue("categoryId", c.id, { shouldValidate: true })}
+                              aria-pressed={active}
+                              title={c.name}
                               className={cn(
-                                "flex h-16 flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 text-center text-[0.7rem] font-medium leading-tight transition-all",
+                                "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-center transition-all",
                                 active
                                   ? "border-primary bg-primary/12 text-foreground shadow-sm"
-                                  : "border-border/70 text-muted-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+                                  : "border-transparent text-muted-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
                               )}
                             >
                               <span
-                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
                                 style={{ backgroundColor: `${c.color ?? "#64748b"}1f`, color: c.color ?? "#64748b" }}
                               >
-                                {active ? <Check size={14} /> : <CategoryIcon category={c} size={14} />}
+                                {active ? <Check size={13} /> : <CategoryIcon category={c} size={13} />}
                               </span>
-                              <span className="line-clamp-2 w-full break-words">{c.name}</span>
+                              <span className="w-full truncate text-[0.7rem] font-medium leading-tight">{c.name}</span>
                             </button>
                           );
                         })}
@@ -269,7 +308,7 @@ export function TransactionModal() {
                     <div
                       aria-hidden="true"
                       className={cn(
-                        "pointer-events-none absolute inset-x-0 bottom-0 h-6 rounded-b-xl bg-gradient-to-t from-background via-background/85 to-transparent transition-opacity duration-200",
+                        "pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-background via-background/85 to-transparent transition-opacity duration-200",
                         catsAtBottom ? "opacity-0" : "opacity-100"
                       )}
                     />
@@ -278,7 +317,7 @@ export function TransactionModal() {
                 {err("categoryId")}
               </div>
 
-              {/* 5. Date */}
+              {/* Date */}
               <div>
                 <Label htmlFor="tx-date">Date <span className="text-destructive">*</span></Label>
                 <div className="relative mt-1.5">
@@ -288,7 +327,7 @@ export function TransactionModal() {
                 {err("date")}
               </div>
 
-              {/* 6. Description */}
+              {/* Description */}
               <div>
                 <Label htmlFor="tx-desc">Description <span className="text-destructive">*</span></Label>
                 <div className="relative mt-1.5">
@@ -299,16 +338,26 @@ export function TransactionModal() {
                 {err("description")}
               </div>
 
-              {/* 7. Notes (optional) */}
+              {/* Notes (optional) */}
               <div>
                 <Label htmlFor="tx-notes">Notes <span className="text-muted-foreground font-normal">(optional)</span></Label>
                 <Textarea id="tx-notes" rows={2} placeholder="Any additional details…" className="mt-1.5 resize-none" {...form.register("notes")} />
                 {err("notes")}
               </div>
+              </div>
+              {/* Body scroll affordance: fades the bottom edge of the scroll
+                  area so the fold reads as intentional, never as clipped UI. */}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background via-background/80 to-transparent transition-opacity duration-200",
+                  bodyAtBottom ? "opacity-0" : "opacity-100"
+                )}
+              />
             </div>
 
-            {/* 8. Footer — always visible, separated by a subtle top border */}
-            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-border/70 bg-background px-5 py-4 sm:px-6">
+            {/* ── Row 3: Footer — always visible, never scrolled away ── */}
+            <div className="flex items-center justify-end gap-2.5 border-t border-border/70 bg-background px-5 py-4 sm:px-6">
               <Button type="button" variant="ghost" onClick={closeTxModal} disabled={saveTx.isPending}>
                 Cancel
               </Button>

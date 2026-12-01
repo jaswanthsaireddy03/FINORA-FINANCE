@@ -1,17 +1,21 @@
 /* YOCA service worker — dev-safe shell caching + offline fallback.
  *
  * Strategy overview:
- *   - /api/*          -> network-only (never cached; the app has an offline outbox)
- *   - navigations     -> network-first, HTML is NEVER cached (avoids stale dev builds);
- *                        falls back to the precached /offline.html
- *   - static assets   -> cache-first (Next.js static chunks, icons, fonts, styles)
- *   - everything else -> network-first passthrough
+ *   - /api/*            -> network-only (never cached; the app has an offline outbox)
+ *   - navigations       -> network-first, HTML is NEVER cached (avoids stale dev builds);
+ *                          falls back to the precached /offline.html
+ *   - code assets       -> NETWORK-FIRST (.js/.css under /_next/*). Dev servers reuse
+ *                          stable chunk URLs with CHANGING content, so cache-first would
+ *                          freeze the app on an old build. Cache is only an offline
+ *                          fallback — never a source of stale code.
+ *   - immutable assets  -> cache-first (PWA icons, hashed fonts/images)
+ *   - everything else   -> network-first passthrough
  *
  * Plain JS, no build tools. Defensive: every handler is wrapped in try/catch so a
  * failure inside the SW degrades to the browser's default behavior.
  */
 
-const VERSION = "yoca-v1";
+const VERSION = "yoca-v2";
 const CACHE = `${VERSION}-shell`;
 
 const PRECACHE_URLS = [
@@ -62,17 +66,21 @@ self.addEventListener("activate", (event) => {
 
 /* -------------------------------------------------------------------- utils */
 
-/** True for cacheable static assets (Next.js build output, PWA icons, fonts). */
-function isStaticAsset(pathname) {
-  if (pathname.startsWith("/_next/static/")) return true;
-  if (pathname.startsWith("/icons/")) return true;
+/** Code assets (JS/CSS): dev servers reuse stable URLs with changing content,
+ *  so they must always revalidate with the network first. */
+function isCodeAsset(pathname) {
+  return pathname.startsWith("/_next/") && (pathname.endsWith(".js") || pathname.endsWith(".css"));
+}
+
+/** Immutable assets (PWA icons, hashed fonts/images). Safe to cache-first. */
+function isImmutableAsset(pathname) {
+  if (pathname.startsWith("/_next/static/media/")) return true;
   if (pathname.startsWith("/_next/")) {
     return (
       pathname.endsWith(".png") ||
       pathname.endsWith(".svg") ||
-      pathname.endsWith(".woff2") ||
-      pathname.endsWith(".css") ||
-      pathname.endsWith(".js")
+      pathname.endsWith(".woff") ||
+      pathname.endsWith(".woff2")
     );
   }
   return false;
@@ -95,6 +103,27 @@ async function cacheFirst(request) {
     }
   }
   return response;
+}
+
+/** Fresh-when-online for code: always hit the network first, cache only as a
+ *  fallback for offline. Guarantees the page never runs stale JS/CSS. */
+async function freshFirst(request) {
+  try {
+    const response = await fetch(request);
+    if (response && response.ok && response.type === "basic") {
+      const cache = await caches.open(CACHE);
+      try {
+        await cache.put(request, response.clone());
+      } catch (error) {
+        console.warn("[yoca-sw] cache put failed:", error);
+      }
+    }
+    return response;
+  } catch (error) {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    throw error;
+  }
 }
 
 /** Network-first for documents: fresh when online, offline page when not. */
@@ -159,8 +188,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets: cache-first.
-  if (isStaticAsset(url.pathname)) {
+  // Code assets (JS/CSS): network-first so fixes always reach the browser.
+  if (isCodeAsset(url.pathname)) {
+    event.respondWith(freshFirst(request));
+    return;
+  }
+
+  // Immutable assets: cache-first.
+  if (isImmutableAsset(url.pathname) || url.pathname.startsWith("/icons/")) {
     event.respondWith(cacheFirst(request));
     return;
   }
