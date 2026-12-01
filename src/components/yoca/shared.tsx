@@ -168,7 +168,7 @@ export function SectionCard({
             {description && <p className="text-xs text-muted-foreground mt-0.5 truncate">{description}</p>}
           </div>
         </div>
-        {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">{actions}</div>}
       </CardHeader>
       <CardContent className={cn("pt-0", contentClassName)}>{children}</CardContent>
     </Card>
