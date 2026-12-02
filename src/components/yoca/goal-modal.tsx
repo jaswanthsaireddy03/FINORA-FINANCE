@@ -5,15 +5,15 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { useSaveGoal } from "@/lib/hooks";
+import { useAccounts, useSaveGoal } from "@/lib/hooks";
 import { dateKey } from "@/lib/format";
 import type { Goal } from "@/lib/types";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ModalShell } from "@/components/yoca/modal-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { CalendarDays, Target } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CalendarDays, Landmark, Pencil, Plus, Target } from "lucide-react";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Goal name is required").max(60),
@@ -21,15 +21,18 @@ const schema = z.object({
   savedAmount: z.string().refine((v) => v === "" || (Number(v) >= 0 && Number.isFinite(Number(v))), "Enter a valid saved amount"),
   targetDate: z.string().optional(),
   description: z.string().max(300, "Keep it under 300 characters").optional(),
+  accountId: z.string(),
 });
 
 type FormValues = z.infer<typeof schema>;
 
 export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onOpenChange: (o: boolean) => void; editGoal?: Goal | null }) {
   const saveGoal = useSaveGoal();
+  const { data: accountsData } = useAccounts();
+  const accounts = (accountsData?.accounts ?? []).filter((a) => a.isSavings);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: "", targetAmount: "", savedAmount: "", targetDate: "", description: "" },
+    defaultValues: { name: "", targetAmount: "", savedAmount: "", targetDate: "", description: "", accountId: "" },
   });
 
   useEffect(() => {
@@ -40,6 +43,7 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
         savedAmount: editGoal ? String(editGoal.savedAmount) : "",
         targetDate: editGoal?.targetDate ? dateKey(editGoal.targetDate) : "",
         description: editGoal?.description ?? "",
+        accountId: editGoal?.accountId ?? "",
       });
     }
   }, [open, editGoal, form]);
@@ -53,6 +57,7 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
         savedAmount: Number(values.savedAmount || 0),
         targetDate: values.targetDate || null,
         description: values.description || null,
+        accountId: values.accountId || null,
       });
       toast.success(editGoal ? "Goal updated." : `Goal "${values.name}" created.`);
       onOpenChange(false);
@@ -67,56 +72,68 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto max-md:max-h-[94dvh]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-savings/12 text-savings border border-savings/25">
-              <Target size={16} />
-            </span>
-            {editGoal ? "Edit Savings Goal" : "New Savings Goal"}
-          </DialogTitle>
-          <DialogDescription>Track progress toward the things that matter to you.</DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
-          <div>
-            <Label htmlFor="goal-name">Goal Name <span className="text-destructive">*</span></Label>
-            <Input id="goal-name" placeholder="e.g. Emergency fund" className="mt-1.5" {...form.register("name")} />
-            {err("name")}
+    <ModalShell
+      open={open}
+      onOpenChange={onOpenChange}
+      icon={<Target size={17} />}
+      iconClassName="bg-savings/12 text-savings border-savings/25"
+      title={editGoal ? "Edit Savings Goal" : "New Savings Goal"}
+      description="Track progress toward the things that matter to you."
+      submitLabel={editGoal ? "Save Changes" : "Create Goal"}
+      submitIcon={editGoal ? <Pencil size={14} /> : <Plus size={14} />}
+      pending={saveGoal.isPending}
+      onSubmit={() => void form.handleSubmit(onSubmit)()}
+    >
+      <div>
+        <Label htmlFor="goal-name">Goal Name <span className="text-destructive">*</span></Label>
+        <Input id="goal-name" placeholder="e.g. Emergency fund" className="mt-1.5" {...form.register("name")} />
+        {err("name")}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="goal-target">Target Amount <span className="text-destructive">*</span></Label>
+          <Input id="goal-target" inputMode="decimal" placeholder="50000" className="mt-1.5 yoca-numeric" {...form.register("targetAmount")} />
+          {err("targetAmount")}
+        </div>
+        <div>
+          <Label htmlFor="goal-saved">Already Saved</Label>
+          <Input id="goal-saved" inputMode="decimal" placeholder="0" className="mt-1.5 yoca-numeric" {...form.register("savedAmount")} />
+          {err("savedAmount")}
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="goal-date">Target Date <span className="text-muted-foreground font-normal">(optional)</span></Label>
+          <div className="relative mt-1.5">
+            <CalendarDays size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <Input id="goal-date" type="date" className="pl-9" {...form.register("targetDate")} />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <Label htmlFor="goal-target">Target Amount <span className="text-destructive">*</span></Label>
-              <Input id="goal-target" inputMode="decimal" placeholder="50000" className="mt-1.5 yoca-numeric" {...form.register("targetAmount")} />
-              {err("targetAmount")}
-            </div>
-            <div>
-              <Label htmlFor="goal-saved">Already Saved</Label>
-              <Input id="goal-saved" inputMode="decimal" placeholder="0" className="mt-1.5 yoca-numeric" {...form.register("savedAmount")} />
-              {err("savedAmount")}
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="goal-date">Target Date <span className="text-muted-foreground font-normal">(optional)</span></Label>
-            <div className="relative mt-1.5">
-              <CalendarDays size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <Input id="goal-date" type="date" className="pl-9" {...form.register("targetDate")} />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="goal-desc">Description <span className="text-muted-foreground font-normal">(optional)</span></Label>
-            <Textarea id="goal-desc" rows={2} placeholder="Why this goal matters…" className="mt-1.5 resize-none" {...form.register("description")} />
-            {err("description")}
-          </div>
-          <div className="flex justify-end gap-2.5 pt-1 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={saveGoal.isPending}>Cancel</Button>
-            <Button type="submit" disabled={saveGoal.isPending} className="font-semibold min-w-32">
-              {saveGoal.isPending ? "Saving…" : editGoal ? "Save Changes" : "Create Goal"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </div>
+        <div className="min-w-0">
+          <Label htmlFor="goal-account">Linked Savings Account <span className="text-muted-foreground font-normal">(optional)</span></Label>
+          <Select value={form.watch("accountId") || "none"} onValueChange={(v) => form.setValue("accountId", v === "none" ? "" : v)}>
+            <SelectTrigger id="goal-account" className="mt-1.5 w-full">
+              <SelectValue placeholder="No linked account" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">
+                <span className="flex items-center gap-2"><Landmark size={12} className="text-muted-foreground" /> No linked account</span>
+              </SelectItem>
+              {accounts.map((a) => (
+                <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <p className="-mt-2 text-[0.68rem] leading-snug text-muted-foreground">
+        The link is informational — allocating money to goals never changes account balances, so savings are never counted twice.
+      </p>
+      <div>
+        <Label htmlFor="goal-desc">Description <span className="text-muted-foreground font-normal">(optional)</span></Label>
+        <Textarea id="goal-desc" rows={2} placeholder="Why this goal matters…" className="mt-1.5 resize-none" {...form.register("description")} />
+        {err("description")}
+      </div>
+    </ModalShell>
   );
 }

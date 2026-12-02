@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { serializeTransaction } from "@/lib/serialize";
 import { checkBudgetNotifications } from "@/lib/seed";
+import { computeBalances, loadMovements, validateDebit } from "@/lib/accounts";
 import { monthKey, round2 } from "@/lib/format";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -14,13 +15,14 @@ const updateSchema = z.object({
   notes: z.string().max(500).nullable().optional(),
   date: z.string().regex(DATE_RE, "Invalid date").optional(),
   categoryId: z.string().optional(),
+  accountId: z.string().nullable().optional(),
 });
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const auth = await requireUser();
   if ("response" in auth) return auth.response;
   const { id } = await ctx.params;
-  const tx = await db.transaction.findFirst({ where: { id, userId: auth.user.id }, include: { category: true } });
+  const tx = await db.transaction.findFirst({ where: { id, userId: auth.user.id }, include: { category: true, account: true } });
   if (!tx) return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
   return NextResponse.json(serializeTransaction(tx));
 }
@@ -49,6 +51,29 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       return NextResponse.json({ error: "Invalid category for this transaction type." }, { status: 400 });
     }
 
+    // Account link update: validate ownership + activity.
+    const newAccountId = data.accountId !== undefined ? (data.accountId || null) : existing.accountId;
+    if (newAccountId) {
+      const account = await db.bankAccount.findFirst({ where: { id: newAccountId, userId: auth.user.id } });
+      if (!account) return NextResponse.json({ error: "Account not found." }, { status: 404 });
+    }
+
+    // Overdraft validation for expenses paid from an account — the check
+    // excludes this transaction's own current effect (adjust) so editing
+    // stays fair. Balances recalculate automatically because they are derived.
+    const newAmount = data.amount ?? existing.amount;
+    if (newAccountId && newType === "EXPENSE") {
+      const account = await db.bankAccount.findFirst({ where: { id: newAccountId, userId: auth.user.id } });
+      if (account && account.status === "ACTIVE") {
+        const rows = await loadMovements(auth.user.id);
+        const balances = computeBalances(rows);
+        const currentBalance = balances.get(account.id)?.balance ?? 0;
+        const adjust = existing.accountId === account.id && existing.type === "EXPENSE" ? existing.amount : 0;
+        const debitError = validateDebit(account, currentBalance, newAmount, adjust);
+        if (debitError) return NextResponse.json({ error: debitError }, { status: 400 });
+      }
+    }
+
     const tx = await db.transaction.update({
       where: { id },
       data: {
@@ -58,8 +83,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
         ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
         ...(data.date !== undefined ? { date: new Date(`${data.date}T00:00:00.000Z`) } : {}),
         categoryId: newCategoryId,
+        accountId: newAccountId,
       },
-      include: { category: true },
+      include: { category: true, account: true },
     });
 
     await checkBudgetNotifications(auth.user, monthKey(tx.date));

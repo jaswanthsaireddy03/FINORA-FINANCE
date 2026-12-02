@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { serializeGoal } from "@/lib/serialize";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -11,16 +12,7 @@ const updateSchema = z.object({
   savedAmount: z.number().min(0).max(999_999_999).optional(),
   targetDate: z.string().regex(DATE_RE).nullable().optional(),
   description: z.string().max(300).nullable().optional(),
-});
-
-const serialize = (g: { id: string; name: string; targetAmount: number; savedAmount: number; targetDate: Date | null; description: string | null; createdAt: Date }) => ({
-  id: g.id,
-  name: g.name,
-  targetAmount: g.targetAmount,
-  savedAmount: g.savedAmount,
-  targetDate: g.targetDate?.toISOString() ?? null,
-  description: g.description,
-  createdAt: g.createdAt.toISOString(),
+  accountId: z.string().nullable().optional(), // linked savings account
 });
 
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -42,6 +34,11 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (saved > target) {
       return NextResponse.json({ error: "Saved amount cannot exceed the target amount." }, { status: 400 });
     }
+    // Linked savings account must belong to the user when set.
+    if (d.accountId) {
+      const account = await db.bankAccount.findFirst({ where: { id: d.accountId, userId: auth.user.id } });
+      if (!account) return NextResponse.json({ error: "Linked account not found." }, { status: 404 });
+    }
 
     const updated = await db.goal.update({
       where: { id },
@@ -51,7 +48,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
         ...(d.savedAmount !== undefined ? { savedAmount: d.savedAmount } : {}),
         ...(d.targetDate !== undefined ? { targetDate: d.targetDate ? new Date(`${d.targetDate}T00:00:00.000Z`) : null } : {}),
         ...(d.description !== undefined ? { description: d.description || null } : {}),
+        ...(d.accountId !== undefined ? { accountId: d.accountId || null } : {}),
       },
+      include: { account: true },
     });
 
     // Goal completion notification (fires exactly once, when crossing 100%).
@@ -71,7 +70,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       });
     }
 
-    return NextResponse.json(serialize(updated));
+    return NextResponse.json(serializeGoal(updated));
   } catch (err) {
     console.error("goal update error", err);
     return NextResponse.json({ error: "Could not update the goal." }, { status: 500 });

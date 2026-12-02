@@ -4,7 +4,10 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { buildTxWhere, serializeTransaction } from "@/lib/serialize";
 import { checkBudgetNotifications } from "@/lib/seed";
-import { monthKey, round2 } from "@/lib/format";
+import { computeBalances, isSavingsAccount, loadMovements, validateDebit } from "@/lib/accounts";
+import { notifyGlobalLowBalance, notifyLargeExpense, notifyLowBalance, notifySavingsSpend } from "@/lib/alerts";
+import { ensureSettings } from "@/lib/seed";
+import { dateKey, monthKey, round2 } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +20,7 @@ const createSchema = z.object({
   notes: z.string().max(500).nullable().optional(),
   date: z.string().regex(DATE_RE, "Invalid date"),
   categoryId: z.string().min(1, "Category is required"),
+  accountId: z.string().nullable().optional(), // optional bank account the money flows through
   clientToken: z.string().max(80).optional(),
 });
 
@@ -50,7 +54,7 @@ export async function GET(req: NextRequest) {
     db.transaction.count({ where }),
     db.transaction.findMany({
       where,
-      include: { category: true },
+      include: { category: true, account: true },
       orderBy: { [sortBy]: order },
       skip: (page - 1) * limit,
       take: limit,
@@ -85,7 +89,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
     }
-    const { type, amount, description, notes, date, categoryId, clientToken } = parsed.data;
+    const { type, amount, description, notes, date, categoryId, accountId, clientToken } = parsed.data;
 
     const category = await db.category.findFirst({
       where: { id: categoryId, userId: auth.user.id, type },
@@ -97,9 +101,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Optional bank-account link: must belong to the user and be active.
+    let account = null;
+    if (accountId) {
+      account = await db.bankAccount.findFirst({ where: { id: accountId, userId: auth.user.id } });
+      if (!account) return NextResponse.json({ error: "Account not found." }, { status: 404 });
+      if (account.status !== "ACTIVE") {
+        return NextResponse.json({ error: `The account ${account.name} is inactive.` }, { status: 400 });
+      }
+    }
+
+    // Module 3 accounting: an expense paid from an account debits it. The
+    // overdraft rule blocks negative balances unless explicitly enabled.
+    // (The pre-save WARNING UI is client-side; this is the hard guarantee.)
+    let newBalance: number | null = null;
+    if (account && type === "EXPENSE") {
+      const rows = await loadMovements(auth.user.id);
+      const balances = computeBalances(rows);
+      const debitError = validateDebit(account, balances.get(account.id)?.balance ?? 0, amount);
+      if (debitError) return NextResponse.json({ error: debitError }, { status: 400 });
+      newBalance = round2((balances.get(account.id)?.balance ?? 0) - amount);
+    }
+
     // Idempotency: return the existing record if this clientToken was already saved.
     if (clientToken) {
-      const existing = await db.transaction.findUnique({ where: { clientToken }, include: { category: true } });
+      const existing = await db.transaction.findUnique({ where: { clientToken }, include: { category: true, account: true } });
       if (existing && existing.userId === auth.user.id) {
         return NextResponse.json(serializeTransaction(existing));
       }
@@ -114,10 +140,34 @@ export async function POST(req: NextRequest) {
         notes: notes || null,
         date: new Date(`${date}T00:00:00.000Z`),
         categoryId,
+        accountId: accountId || null,
         clientToken: clientToken ?? null,
       },
-      include: { category: true },
+      include: { category: true, account: true },
     });
+
+    // Smart alerts (Module 6), computed from the real post-save state.
+    try {
+      const settings = await ensureSettings(auth.user.id);
+      const tasks: Promise<unknown>[] = [];
+      if (account && type === "EXPENSE") {
+        if (isSavingsAccount(account)) {
+          tasks.push(notifySavingsSpend(auth.user.id, account, tx.amount, newBalance ?? 0, settings.currency));
+        }
+        if (account.minBalance != null && (newBalance ?? 0) < account.minBalance) {
+          tasks.push(notifyLowBalance(auth.user.id, account, newBalance ?? 0, settings.currency, dateKey(new Date())));
+        }
+        if (settings.lowBalanceThreshold > 0 && (newBalance ?? 0) < settings.lowBalanceThreshold) {
+          tasks.push(notifyGlobalLowBalance(auth.user.id, account, newBalance ?? 0, settings.currency, dateKey(new Date())));
+        }
+      }
+      if (settings.largeExpenseThreshold > 0 && type === "EXPENSE" && tx.amount >= settings.largeExpenseThreshold) {
+        tasks.push(notifyLargeExpense(auth.user.id, tx.amount, tx.description, settings.currency));
+      }
+      if (tasks.length > 0) await Promise.all(tasks);
+    } catch (err) {
+      console.error("transaction alert generation error", err);
+    }
 
     await checkBudgetNotifications(auth.user, monthKey(tx.date));
     return NextResponse.json(serializeTransaction(tx));

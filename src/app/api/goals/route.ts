@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { serializeGoal } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
 
@@ -13,23 +14,18 @@ const createSchema = z.object({
   savedAmount: z.number().min(0).max(999_999_999).optional(),
   targetDate: z.string().regex(DATE_RE).nullable().optional(),
   description: z.string().max(300).nullable().optional(),
+  accountId: z.string().nullable().optional(), // optional linked savings account
 });
 
 export async function GET() {
   const auth = await requireUser();
   if ("response" in auth) return auth.response;
-  const goals = await db.goal.findMany({ where: { userId: auth.user.id }, orderBy: { createdAt: "desc" } });
-  return NextResponse.json(
-    goals.map((g) => ({
-      id: g.id,
-      name: g.name,
-      targetAmount: g.targetAmount,
-      savedAmount: g.savedAmount,
-      targetDate: g.targetDate ? g.targetDate.toISOString() : null,
-      description: g.description,
-      createdAt: g.createdAt.toISOString(),
-    }))
-  );
+  const goals = await db.goal.findMany({
+    where: { userId: auth.user.id },
+    include: { account: true },
+    orderBy: { createdAt: "desc" },
+  });
+  return NextResponse.json(goals.map(serializeGoal));
 }
 
 export async function POST(req: NextRequest) {
@@ -41,9 +37,13 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
     }
-    const { name, targetAmount, savedAmount, targetDate, description } = parsed.data;
+    const { name, targetAmount, savedAmount, targetDate, description, accountId } = parsed.data;
     if (savedAmount !== undefined && savedAmount > targetAmount) {
       return NextResponse.json({ error: "Saved amount cannot exceed the target amount." }, { status: 400 });
+    }
+    if (accountId) {
+      const account = await db.bankAccount.findFirst({ where: { id: accountId, userId: auth.user.id } });
+      if (!account) return NextResponse.json({ error: "Linked account not found." }, { status: 404 });
     }
     const goal = await db.goal.create({
       data: {
@@ -53,13 +53,11 @@ export async function POST(req: NextRequest) {
         savedAmount: savedAmount ?? 0,
         targetDate: targetDate ? new Date(`${targetDate}T00:00:00.000Z`) : null,
         description: description || null,
+        accountId: accountId || null,
       },
+      include: { account: true },
     });
-    return NextResponse.json({
-      id: goal.id, name: goal.name, targetAmount: goal.targetAmount, savedAmount: goal.savedAmount,
-      targetDate: goal.targetDate?.toISOString() ?? null, description: goal.description,
-      createdAt: goal.createdAt.toISOString(),
-    });
+    return NextResponse.json(serializeGoal(goal));
   } catch (err) {
     console.error("goal create error", err);
     return NextResponse.json({ error: "Could not create the goal." }, { status: 500 });

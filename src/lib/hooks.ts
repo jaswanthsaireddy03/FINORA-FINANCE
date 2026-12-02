@@ -4,9 +4,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, newClientToken, queueOfflineTransaction, ApiError, QueuedOfflineError } from "@/lib/api";
 import type {
-  AppNotification, BudgetResponse, BudgetHistoryItem, CalendarResponse, Category, Goal,
-  MonthlySummaryResponse, Recurring, ReportsResponse, ReportRangeKey, SummaryResponse,
-  Transaction, TxFilters, TxListResponse, TxType, User, UserSettings, Frequency, CategoryBudgetInfo,
+  AccountDetailResponse, AccountTransferInfo, AccountsResponse, AppNotification, BudgetResponse, BudgetHistoryItem,
+  CalendarResponse, Category, Goal, GoalTransaction, MonthlySummaryResponse, NetWorthItemInfo, NetWorthResponse,
+  Recurring, RecurringBillInfo, ReportsResponse, ReportRangeKey, SavingsEntry, SavingsEntryFilters,
+  SavingsEntryListResponse, SavingsSummaryResponse, SpendingInsight, SummaryResponse, Transaction, TxFilters,
+  TxListResponse, TxType, User, UserSettings, Frequency, CategoryBudgetInfo, AccountType, AccountPurpose, AccountStatus,
 } from "@/lib/types";
 
 export const qk = {
@@ -22,6 +24,15 @@ export const qk = {
   notifications: ["notifications"] as const,
   calendar: (month: string) => ["calendar", month] as const,
   monthlySummary: (month: string) => ["monthlySummary", month] as const,
+  accounts: ["accounts"] as const,
+  accountDetail: (id: string) => ["accountDetail", id] as const,
+  transfers: (f: Record<string, string | undefined>) => ["transfers", f] as const,
+  savingsSummary: (month: string) => ["savingsSummary", month] as const,
+  savingsEntries: (f: SavingsEntryFilters) => ["savingsEntries", f] as const,
+  goalTransactions: (goalId: string) => ["goalTransactions", goalId] as const,
+  bills: ["bills"] as const,
+  netWorth: ["netWorth"] as const,
+  insights: ["insights"] as const,
 };
 
 // ---------- query param helpers ----------
@@ -68,6 +79,22 @@ export function invalidateFinance(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: ["monthlySummary"] });
   void qc.invalidateQueries({ queryKey: ["notifications"] });
   void qc.invalidateQueries({ queryKey: ["me"] });
+}
+
+/** Invalidates every balance-derived query: call after ANY mutation that
+ *  touches accounts, savings entries, transfers, bills or net-worth items. */
+export function invalidateSavings(qc: QueryClient) {
+  invalidateFinance(qc);
+  void qc.invalidateQueries({ queryKey: ["accounts"] });
+  void qc.invalidateQueries({ queryKey: ["accountDetail"] });
+  void qc.invalidateQueries({ queryKey: ["transfers"] });
+  void qc.invalidateQueries({ queryKey: ["savingsSummary"] });
+  void qc.invalidateQueries({ queryKey: ["savingsEntries"] });
+  void qc.invalidateQueries({ queryKey: ["netWorth"] });
+  void qc.invalidateQueries({ queryKey: ["insights"] });
+  void qc.invalidateQueries({ queryKey: ["goals"] });
+  void qc.invalidateQueries({ queryKey: ["goalTransactions"] });
+  void qc.invalidateQueries({ queryKey: ["bills"] });
 }
 
 type QueryClient = ReturnType<typeof useQueryClient>;
@@ -143,6 +170,7 @@ export interface SaveTxInput {
   notes?: string;
   date: string; // YYYY-MM-DD
   categoryId: string;
+  accountId?: string | null;
   clientToken?: string;
 }
 
@@ -243,6 +271,7 @@ export interface SaveGoalInput {
   savedAmount: number;
   targetDate?: string | null;
   description?: string | null;
+  accountId?: string | null;
 }
 
 export function useSaveGoal() {
@@ -437,3 +466,297 @@ export function useImportConfirm() {
 // ---------- helpers shared by views ----------
 
 export type { CategoryBudgetInfo };
+
+// ---------- bank accounts (Module 2) ----------
+
+export function useAccounts() {
+  return useQuery({
+    queryKey: qk.accounts,
+    queryFn: () => api<AccountsResponse>("/api/accounts"),
+  });
+}
+
+export interface SaveAccountInput {
+  id?: string;
+  name: string;
+  bankName: string;
+  type: AccountType;
+  last4?: string | null;
+  openingBalance: number;
+  purpose: AccountPurpose;
+  minBalance?: number | null;
+  allowOverdraft?: boolean;
+  status?: AccountStatus;
+}
+
+export function useSaveAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveAccountInput) =>
+      api<AccountsResponse["accounts"][number]>(input.id ? `/api/accounts/${input.id}` : "/api/accounts", {
+        method: input.id ? "PUT" : "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+export function useDeleteAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; fallbackDeactivate?: boolean }) =>
+      api<{ id: string; deleted?: boolean; error?: string; suggestion?: string }>(`/api/accounts/${input.id}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+export function useAccountDetail(id: string | null) {
+  return useQuery({
+    queryKey: qk.accountDetail(id ?? "none"),
+    queryFn: () => api<AccountDetailResponse>(`/api/accounts/${id}`),
+    enabled: Boolean(id),
+  });
+}
+
+// ---------- account transfers (Module 4) ----------
+
+export function useTransfers(filters: { accountId?: string; from?: string; to?: string } = {}) {
+  return useQuery({
+    queryKey: qk.transfers(filters),
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (filters.accountId) p.set("accountId", filters.accountId);
+      if (filters.from) p.set("from", filters.from);
+      if (filters.to) p.set("to", filters.to);
+      return api<{ transfers: AccountTransferInfo[] }>(`/api/transfers?${p.toString()}`);
+    },
+  });
+}
+
+export interface SaveTransferInput {
+  id?: string;
+  fromAccountId: string;
+  toAccountId: string;
+  amount: number;
+  date: string;
+  description: string;
+  notes?: string | null;
+}
+
+export function useSaveTransfer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveTransferInput) =>
+      api<AccountTransferInfo>(input.id ? `/api/transfers/${input.id}` : "/api/transfers", {
+        method: input.id ? "PUT" : "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+export function useCancelTransfer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<AccountTransferInfo>(`/api/transfers/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+// ---------- savings overview & history (Module 1) ----------
+
+export function useSavingsSummary(month: string) {
+  return useQuery({
+    queryKey: qk.savingsSummary(month),
+    queryFn: () => api<SavingsSummaryResponse>(`/api/savings/summary?month=${month}`),
+  });
+}
+
+function savingsFiltersToParams(f: SavingsEntryFilters): string {
+  const p = new URLSearchParams();
+  if (f.search) p.set("search", f.search);
+  if (f.accountId) p.set("accountId", f.accountId);
+  if (f.type && f.type !== "ALL") p.set("type", f.type);
+  if (f.preset) p.set("preset", f.preset);
+  if (f.from) p.set("from", f.from);
+  if (f.to) p.set("to", f.to);
+  p.set("sortBy", f.sortBy ?? "date");
+  p.set("order", f.order ?? "desc");
+  p.set("page", String(f.page ?? 1));
+  p.set("limit", String(f.limit ?? 10));
+  return p.toString();
+}
+
+export function useSavingsEntries(filters: SavingsEntryFilters) {
+  return useQuery({
+    queryKey: qk.savingsEntries(filters),
+    queryFn: (ctx) => {
+      const f = ctx.queryKey[1] as SavingsEntryFilters;
+      return api<SavingsEntryListResponse>(`/api/savings/entries?${savingsFiltersToParams(f)}`);
+    },
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Builds the CSV export URL for the CURRENT savings-history filters. */
+export function savingsExportUrl(filters: SavingsEntryFilters): string {
+  return `/api/savings/export?${savingsFiltersToParams(filters)}`;
+}
+
+export interface SaveSavingsEntryInput {
+  id?: string;
+  accountId: string;
+  type: "DEPOSIT" | "WITHDRAWAL";
+  amount: number;
+  date: string;
+  description: string;
+  notes?: string | null;
+  counterAccountId?: string | null;
+}
+
+export function useSaveSavingsEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveSavingsEntryInput) =>
+      api<SavingsEntry>(input.id ? `/api/savings/entries/${input.id}` : "/api/savings/entries", {
+        method: input.id ? "PUT" : "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+export function useDeleteSavingsEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ id: string }>(`/api/savings/entries/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+// ---------- goal transactions (Module 5) ----------
+
+export function useGoalTransactions(goalId: string | null) {
+  return useQuery({
+    queryKey: qk.goalTransactions(goalId ?? "none"),
+    queryFn: () =>
+      api<{ goal: { id: string; name: string; targetAmount: number; savedAmount: number }; transactions: GoalTransaction[] }>(
+        `/api/goals/${goalId}/transactions`
+      ),
+    enabled: Boolean(goalId),
+  });
+}
+
+export function useAddGoalTransaction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { goalId: string; type: "CONTRIBUTION" | "WITHDRAWAL"; amount: number; date: string; notes?: string | null }) =>
+      api<GoalTransaction & { goal: { savedAmount: number; progress: number } }>(`/api/goals/${input.goalId}/transactions`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+// ---------- bills & EMI (Module 7.B) ----------
+
+export function useBills() {
+  return useQuery({
+    queryKey: qk.bills,
+    queryFn: () => api<{ bills: RecurringBillInfo[] }>("/api/bills"),
+  });
+}
+
+export interface SaveBillInput {
+  id?: string;
+  name: string;
+  amount: number;
+  dueDate: string;
+  frequency: Frequency;
+  accountId?: string | null;
+  reminderDaysBefore: number;
+  notes?: string | null;
+  isActive?: boolean;
+}
+
+export function useSaveBill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveBillInput) =>
+      api<RecurringBillInfo>(input.id ? `/api/bills/${input.id}` : "/api/bills", {
+        method: input.id ? "PUT" : "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+export function useDeleteBill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ id: string }>(`/api/bills/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+export function usePayBill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; recordExpense?: boolean }) =>
+      api<RecurringBillInfo & { expenseRecorded: boolean }>(`/api/bills/${input.id}/pay`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+// ---------- net worth (Module 7.A) ----------
+
+export function useNetWorth() {
+  return useQuery({
+    queryKey: qk.netWorth,
+    queryFn: () => api<NetWorthResponse>("/api/net-worth"),
+  });
+}
+
+export interface SaveNetWorthItemInput {
+  id?: string;
+  kind: "ASSET" | "LIABILITY";
+  category: string;
+  name: string;
+  amount: number;
+  notes?: string | null;
+}
+
+export function useSaveNetWorthItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveNetWorthItemInput) =>
+      api<NetWorthItemInfo>(input.id ? `/api/net-worth/items/${input.id}` : "/api/net-worth/items", {
+        method: input.id ? "PUT" : "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+export function useDeleteNetWorthItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ id: string }>(`/api/net-worth/items/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+// ---------- spending insights (Module 7.C) ----------
+
+export function useInsights() {
+  return useQuery({
+    queryKey: qk.insights,
+    queryFn: () => api<{ insights: SpendingInsight[] }>("/api/insights"),
+  });
+}

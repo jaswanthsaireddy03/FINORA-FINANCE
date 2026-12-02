@@ -21,13 +21,19 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  settings      UserSettings?
-  transactions  Transaction[]
-  categories    Category[]
-  budgets       Budget[]
-  goals         Goal[]
-  recurrings    Recurring[]
-  notifications Notification[]
+  settings       UserSettings?
+  transactions   Transaction[]
+  categories     Category[]
+  budgets        Budget[]
+  goals          Goal[]
+  recurrings     Recurring[]
+  notifications  Notification[]
+  bankAccounts   BankAccount[]
+  savingsTxs     SavingsTransaction[]
+  transfers      AccountTransfer[]
+  bills          RecurringBill[]
+  netWorthItems  NetWorthItem[]
+  goalTxs        SavingsGoalTransaction[]
 }
 
 model UserSettings {
@@ -39,6 +45,9 @@ model UserSettings {
   defaultPeriod  String @default("thisMonth")
   theme          String @default("dark")
   openingBalance Float  @default(0)
+  lowBalanceThreshold   Float @default(0) // global low-balance alert (0 = off)
+  largeExpenseThreshold Float @default(0) // large-expense alert (0 = off)
+  savingsDropPercent    Float @default(20) // % drop that triggers a savings-decrease alert
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -74,17 +83,20 @@ model Transaction {
   categoryId  String
   clientToken String?   @unique // idempotency key for offline sync (prevents duplicates)
   recurringId String?
+  accountId   String?   // optional bank account this income/expense flows through
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category  Category   @relation(fields: [categoryId], references: [id])
-  recurring Recurring? @relation(fields: [recurringId], references: [id])
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  Category      @relation(fields: [categoryId], references: [id])
+  recurring Recurring?    @relation(fields: [recurringId], references: [id])
+  account   BankAccount?  @relation(fields: [accountId], references: [id])
 
   @@unique([recurringId, date])
   @@index([userId, date])
   @@index([userId, type])
   @@index([userId, categoryId])
+  @@index([userId, accountId])
 }
 
 model Budget {
@@ -144,17 +156,43 @@ model Goal {
   savedAmount  Float     @default(0)
   targetDate   DateTime?
   description  String?
+  accountId    String?   // optional linked savings account (where the earmarked money is held)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  user        User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     BankAccount?            @relation(fields: [accountId], references: [id])
+  goalTxs     SavingsGoalTransaction[]
+
+  @@index([userId])
+  @@index([userId, accountId])
+}
+
+// Savings goal contributions/withdrawals — pure earmarking records. They never
+// change account balances (money reaches accounts via savings entries, transfers
+// or income), which guarantees goals and account balances never double-count.
+model SavingsGoalTransaction {
+  id        String   @id @default(cuid())
+  userId    String
+  goalId    String
+  type      String // "CONTRIBUTION" | "WITHDRAWAL"
+  amount    Float
+  date      DateTime // stored at T00:00:00.000Z of the day
+  notes     String?
+  createdAt DateTime @default(now())
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([userId, goalId])
+  @@index([userId, date])
 }
 
 model Notification {
   id        String   @id @default(cuid())
   userId    String
   key       String?  @unique // dedupe key e.g. "budget-80-2025-01"
-  type      String // "BUDGET" | "RECURRING" | "SUMMARY" | "GOAL" | "OVERSPEND"
+  type      String // "BUDGET" | "RECURRING" | "SUMMARY" | "GOAL" | "OVERSPEND" | "SAVINGS" | "LOW_BALANCE" | "BILL" | "LARGE_EXPENSE" | "MILESTONE"
   title     String
   message   String
   isRead    Boolean  @default(false)
@@ -163,4 +201,134 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
+}
+
+// ============ BANK ACCOUNTS, SAVINGS & TRANSFERS ============
+
+// Multiple bank accounts. NEVER stores full account numbers, PINs or
+// credentials — only an optional last-4 hint. Balances are always DERIVED
+// from movement records (see lib/accounts.ts), so edits/deletes recalculate
+// everything automatically and partial updates can never corrupt balances.
+model BankAccount {
+  id             String   @id @default(cuid())
+  userId         String
+  name           String // e.g. "SBI Savings"
+  bankName       String   @default("")
+  type           String // "SAVINGS" | "SALARY" | "CURRENT" | "CASH" | "OTHER"
+  last4          String?
+  openingBalance Float    @default(0)
+  purpose        String // "DAILY" | "SAVINGS" | "SALARY" | "EMERGENCY" | "INVESTMENT" | "OTHER"
+  minBalance     Float?   // optional minimum-balance alert level
+  allowOverdraft Boolean  @default(false) // explicit opt-in for negative balances
+  status         String   @default("ACTIVE") // "ACTIVE" | "INACTIVE"
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions  Transaction[]
+  savingsTxs    SavingsTransaction[] @relation("SavingsAccount")
+  counterTxs    SavingsTransaction[] @relation("SavingsCounterAccount")
+  transfersFrom AccountTransfer[]    @relation("TransferFromAccount")
+  transfersTo   AccountTransfer[]    @relation("TransferToAccount")
+  goals         Goal[]
+  bills         RecurringBill[]
+
+  @@index([userId, status])
+  @@index([userId, type])
+}
+
+// Savings deposits/withdrawals recorded from the Savings module.
+// DEPOSIT: credits `account`. If counterAccountId is set the money came from
+// that tracked account (internal transfer — debits it); otherwise it is new
+// external money entering the system.
+// WITHDRAWAL: debits `account`. If counterAccountId is set the money moved to
+// that tracked account (credits it); otherwise it left the tracked system.
+model SavingsTransaction {
+  id               String   @id @default(cuid())
+  userId           String
+  accountId        String // the savings account the entry belongs to
+  type             String // "DEPOSIT" | "WITHDRAWAL"
+  amount           Float
+  date             DateTime // stored at T00:00:00.000Z of the day
+  description      String
+  notes            String?
+  sourceType       String   @default("EXTERNAL") // "EXTERNAL" | "INTERNAL"
+  counterAccountId String?  // other leg for INTERNAL movements
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     BankAccount   @relation("SavingsAccount", fields: [accountId], references: [id])
+  counter     BankAccount?  @relation("SavingsCounterAccount", fields: [counterAccountId], references: [id])
+
+  @@index([userId, date])
+  @@index([userId, accountId, type])
+}
+
+// Account-to-account transfers. NEVER income or expense: a completed transfer
+// debits the source and credits the destination, leaving total wealth
+// unchanged. Cancelled transfers are kept for audit but excluded from balances.
+model AccountTransfer {
+  id            String   @id @default(cuid())
+  userId        String
+  fromAccountId String
+  toAccountId   String
+  amount        Float
+  date          DateTime // stored at T00:00:00.000Z of the day
+  description   String
+  notes         String?
+  status        String   @default("COMPLETED") // "COMPLETED" | "CANCELLED"
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  from BankAccount @relation("TransferFromAccount", fields: [fromAccountId], references: [id])
+  to   BankAccount @relation("TransferToAccount", fields: [toAccountId], references: [id])
+
+  @@index([userId, date])
+  @@index([userId, fromAccountId])
+  @@index([userId, toAccountId])
+}
+
+// Bills & EMIs to track. Reminders fire `reminderDaysBefore` days ahead of the
+// next due date. Marking a bill paid records the payment and advances the due
+// date by its frequency (optionally recording a real expense transaction).
+model RecurringBill {
+  id                String    @id @default(cuid())
+  userId            String
+  name              String
+  amount            Float
+  dueDate           DateTime // next due date (stored at T00:00:00.000Z)
+  frequency         String // "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY"
+  accountId         String? // linked bank account used to pay it
+  reminderDaysBefore Int     @default(2)
+  notes             String?
+  lastPaidAt        DateTime?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account BankAccount? @relation(fields: [accountId], references: [id])
+
+  @@index([userId, isActive])
+  @@index([userId, dueDate])
+}
+
+// Manually entered net-worth items: investments, loans, credit-card balances…
+// Assets here must be OUTSIDE tracked bank accounts so nothing double-counts.
+model NetWorthItem {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String // "ASSET" | "LIABILITY"
+  category  String // "INVESTMENT" | "PROPERTY" | "LOAN" | "CREDIT_CARD" | "OTHER"
+  name      String
+  amount    Float
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
 }

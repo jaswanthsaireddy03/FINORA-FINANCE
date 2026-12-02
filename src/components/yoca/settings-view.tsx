@@ -20,7 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
-  BadgeIndianRupee, Camera, Database, Download, KeyRound, Lock, Mail, Moon, Palette, Save, Sun,
+  BadgeIndianRupee, Bell, Camera, Database, Download, KeyRound, Lock, Mail, Moon, Palette, Save, Sun,
   Trash2, TriangleAlert, User2,
 } from "lucide-react";
 
@@ -219,18 +219,35 @@ function FinancialPreferencesSection() {
   const [firstDay, setFirstDay] = useState(String(settings?.firstDayOfWeek ?? 1));
   const [defaultPeriod, setDefaultPeriod] = useState(settings?.defaultPeriod ?? "thisMonth");
   const [openingBalance, setOpeningBalance] = useState(String(settings?.openingBalance ?? 0));
+  const [lowBalance, setLowBalance] = useState(String(settings?.lowBalanceThreshold ?? 0));
+  const [largeExpense, setLargeExpense] = useState(String(settings?.largeExpenseThreshold ?? 0));
+  const [savingsDrop, setSavingsDrop] = useState(String(settings?.savingsDropPercent ?? 20));
 
   const dirty =
     currency !== (settings?.currency ?? "INR") ||
     dateFormat !== (settings?.dateFormat ?? "MMM dd, yyyy") ||
     firstDay !== String(settings?.firstDayOfWeek ?? 1) ||
     defaultPeriod !== (settings?.defaultPeriod ?? "thisMonth") ||
-    Number(openingBalance || 0) !== (settings?.openingBalance ?? 0);
+    Number(openingBalance || 0) !== (settings?.openingBalance ?? 0) ||
+    Number(lowBalance || 0) !== (settings?.lowBalanceThreshold ?? 0) ||
+    Number(largeExpense || 0) !== (settings?.largeExpenseThreshold ?? 0) ||
+    Number(savingsDrop || 20) !== (settings?.savingsDropPercent ?? 20);
 
   const save = async () => {
     const ob = Number(openingBalance);
     if (!Number.isFinite(ob) || ob < 0) {
       toast.error("Opening balance must be a positive number.");
+      return;
+    }
+    const lb = Number(lowBalance || 0);
+    const le = Number(largeExpense || 0);
+    const sd = Number(savingsDrop || 20);
+    if (!Number.isFinite(lb) || lb < 0 || !Number.isFinite(le) || le < 0) {
+      toast.error("Alert thresholds must be positive numbers (0 disables them).");
+      return;
+    }
+    if (!Number.isFinite(sd) || sd < 1 || sd > 100) {
+      toast.error("Savings-decrease alert must be between 1 and 100 percent.");
       return;
     }
     try {
@@ -240,6 +257,9 @@ function FinancialPreferencesSection() {
         firstDayOfWeek: Number(firstDay),
         defaultPeriod,
         openingBalance: Math.round(ob * 100) / 100,
+        lowBalanceThreshold: Math.round(lb * 100) / 100,
+        largeExpenseThreshold: Math.round(le * 100) / 100,
+        savingsDropPercent: sd,
       });
       toast.success("Preferences saved. All views now use the new settings.");
     } catch (err) {
@@ -318,6 +338,45 @@ function FinancialPreferencesSection() {
             Your initial balance before any YOCA transactions. Available balance = opening + all income − all expenses.
           </p>
         </div>
+      </div>
+
+      {/* Smart alert thresholds (Module 6) */}
+      <div className="mt-5 border-t border-border/70 pt-5">
+        <p className="text-sm font-semibold flex items-center gap-2"><Bell size={14} className="text-savings" /> Smart Alert Thresholds</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">Notifications fire when these levels are crossed. 0 disables an alert.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div>
+            <Label htmlFor="alert-low-balance">Low Balance Alert</Label>
+            <div className="relative mt-1.5">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
+                {CURRENCIES[currency]?.symbol ?? "₹"}
+              </span>
+              <Input id="alert-low-balance" inputMode="decimal" value={lowBalance} onChange={(e) => setLowBalance(e.target.value)} className="pl-9 yoca-numeric" />
+            </div>
+            <p className="mt-1 text-[0.65rem] text-muted-foreground">Warns when any account drops below this balance after an expense.</p>
+          </div>
+          <div>
+            <Label htmlFor="alert-large-expense">Large Expense Alert</Label>
+            <div className="relative mt-1.5">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
+                {CURRENCIES[currency]?.symbol ?? "₹"}
+              </span>
+              <Input id="alert-large-expense" inputMode="decimal" value={largeExpense} onChange={(e) => setLargeExpense(e.target.value)} className="pl-9 yoca-numeric" />
+            </div>
+            <p className="mt-1 text-[0.65rem] text-muted-foreground">Notifies when a single expense reaches this amount.</p>
+          </div>
+          <div>
+            <Label htmlFor="alert-savings-drop">Savings Decrease Alert</Label>
+            <div className="relative mt-1.5">
+              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">%</span>
+              <Input id="alert-savings-drop" inputMode="numeric" value={savingsDrop} onChange={(e) => setSavingsDrop(e.target.value)} className="pr-8 yoca-numeric" />
+            </div>
+            <p className="mt-1 text-[0.65rem] text-muted-foreground">Alerts when total savings fall this far below the month's starting level.</p>
+          </div>
+        </div>
+        <p className="mt-2.5 text-[0.65rem] text-muted-foreground">
+          Savings-account spending warnings, per-account minimum balances, bill reminders and goal milestones are always on — they don't need thresholds here.
+        </p>
       </div>
       <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {dirty ? <Badge variant="secondary" className="bg-savings/12 text-savings border-savings/25">Unsaved changes</Badge> : <span />}

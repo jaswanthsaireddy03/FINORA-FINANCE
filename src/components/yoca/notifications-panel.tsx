@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
-import { Bell, Check, Landmark, PiggyBank, Repeat, CalendarRange, TriangleAlert } from "lucide-react";
+import { Bell, Check, Coins, Landmark, PiggyBank, Receipt, Repeat, CalendarRange, TriangleAlert, Wallet } from "lucide-react";
 import type { AppNotification } from "@/lib/types";
 
 const TYPE_META: Record<AppNotification["type"], { icon: typeof Bell; className: string; view?: View }> = {
@@ -15,7 +15,11 @@ const TYPE_META: Record<AppNotification["type"], { icon: typeof Bell; className:
   OVERSPEND: { icon: TriangleAlert, className: "bg-expense/12 text-expense border-expense/25", view: "budget" },
   RECURRING: { icon: Repeat, className: "bg-primary/12 text-primary border-primary/25", view: "dashboard" },
   SUMMARY: { icon: CalendarRange, className: "bg-primary/12 text-primary border-primary/25", view: "reports" },
-  GOAL: { icon: Landmark, className: "bg-income/12 text-income border-income/25", view: "dashboard" },
+  GOAL: { icon: Landmark, className: "bg-income/12 text-income border-income/25", view: "savings" },
+  SAVINGS: { icon: Coins, className: "bg-savings/12 text-savings border-savings/25", view: "savings" },
+  LOW_BALANCE: { icon: Wallet, className: "bg-expense/12 text-expense border-expense/25", view: "savings" },
+  BILL: { icon: Receipt, className: "bg-savings/12 text-savings border-savings/25", view: "savings" },
+  LARGE_EXPENSE: { icon: TriangleAlert, className: "bg-expense/12 text-expense border-expense/25", view: "transactions" },
 };
 
 export function NotificationsBell() {

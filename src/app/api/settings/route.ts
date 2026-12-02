@@ -13,15 +13,22 @@ const schema = z.object({
   defaultPeriod: z.string().refine((p) => DASHBOARD_PERIODS.some((d) => d.value === p), "Unsupported period").optional(),
   theme: z.enum(["dark", "light"]).optional(),
   openingBalance: z.number().min(0).max(1_000_000_000).optional(),
+  // Smart-alert thresholds (Module 6): 0 disables each alert.
+  lowBalanceThreshold: z.number().min(0).max(999_999_999).optional(),
+  largeExpenseThreshold: z.number().min(0).max(999_999_999).optional(),
+  savingsDropPercent: z.number().min(1).max(100).optional(),
 });
 
-const toClient = (s: { currency: string; dateFormat: string; firstDayOfWeek: number; defaultPeriod: string; theme: string; openingBalance: number }) => ({
+const toClient = (s: { currency: string; dateFormat: string; firstDayOfWeek: number; defaultPeriod: string; theme: string; openingBalance: number; lowBalanceThreshold: number; largeExpenseThreshold: number; savingsDropPercent: number }) => ({
   currency: s.currency,
   dateFormat: s.dateFormat,
   firstDayOfWeek: s.firstDayOfWeek,
   defaultPeriod: s.defaultPeriod,
   theme: s.theme,
   openingBalance: s.openingBalance,
+  lowBalanceThreshold: s.lowBalanceThreshold,
+  largeExpenseThreshold: s.largeExpenseThreshold,
+  savingsDropPercent: s.savingsDropPercent,
 });
 
 export async function GET() {

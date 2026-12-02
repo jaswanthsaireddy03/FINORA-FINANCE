@@ -1,5 +1,24 @@
 // Shared constants: currencies, date formats, default categories + icon mapping.
 
+// ---------- bank account labels (client + server safe) ----------
+
+export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
+  SAVINGS: "Savings Account",
+  SALARY: "Salary Account",
+  CURRENT: "Current Account",
+  CASH: "Cash",
+  OTHER: "Other",
+};
+
+export const ACCOUNT_PURPOSE_LABELS: Record<string, string> = {
+  DAILY: "Daily Expenses",
+  SAVINGS: "Savings",
+  SALARY: "Salary",
+  EMERGENCY: "Emergency Fund",
+  INVESTMENT: "Investments",
+  OTHER: "Other",
+};
+
 export const CURRENCIES: Record<string, { code: string; symbol: string; label: string; locale: string }> = {
   INR: { code: "INR", symbol: "₹", label: "Indian Rupee", locale: "en-IN" },
   USD: { code: "USD", symbol: "$", label: "US Dollar", locale: "en-US" },

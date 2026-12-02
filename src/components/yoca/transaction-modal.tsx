@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { useCategories, useSaveTransaction } from "@/lib/hooks";
+import { useAccounts, useCategories, useSaveTransaction } from "@/lib/hooks";
 import { useYocaStore } from "@/lib/store";
 import { QueuedOfflineError } from "@/lib/api";
 import { dateKey, localTodayKey, getCurrencySymbol } from "@/lib/format";
@@ -16,9 +16,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { ArrowDownLeft, ArrowUpRight, CalendarDays, Check, FileText, Loader2, Pencil, Plus, Settings2 } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, CalendarDays, Check, FileText, Loader2, Pencil, Plus, Settings2, Wallet } from "lucide-react";
 
 const schema = z.object({
   type: z.enum(["EXPENSE", "INCOME"]),
@@ -29,6 +30,7 @@ const schema = z.object({
     .refine((v) => Number(v) <= 999_999_999, "Amount is too large")
     .refine((v) => Number.isFinite(Number(v)) && /^\d+(\.\d{1,2})?$/.test(v.replace(/,/g, "")), "Enter a valid amount (up to 2 decimals)"),
   categoryId: z.string().min(1, "Select a category"),
+  accountId: z.string(), // "" = unassigned (no tracked account)
   date: z.string().min(1, "Select a date"),
   description: z.string().trim().min(1, "Description is required").max(120, "Keep it under 120 characters"),
   notes: z.string().max(500, "Keep notes under 500 characters").optional(),
@@ -51,7 +53,7 @@ type FormValues = z.infer<typeof schema>;
  * │  FOOTER (row 3: auto) — always visible       │  SAME element → independent
  * └──────────────────────────────────────────────┘  scrolling, no overlap.     */
 export function TransactionModal() {
-  const { open, editTx, defaultType } = useYocaStore((s) => s.txModal);
+  const { open, editTx, defaultType, prefill: txModalPrefill } = useYocaStore((s) => s.txModal);
   const closeTxModal = useYocaStore((s) => s.closeTxModal);
   const [manageOpen, setManageOpen] = useState(false);
   const saveTx = useSaveTransaction();
@@ -64,12 +66,37 @@ export function TransactionModal() {
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { type: "EXPENSE", amount: "", categoryId: "", date: localTodayKey(), description: "", notes: "" },
+    defaultValues: { type: "EXPENSE", amount: "", categoryId: "", accountId: "", date: localTodayKey(), description: "", notes: "" },
   });
 
   const type = form.watch("type");
   const categoryId = form.watch("categoryId");
+  const accountId = form.watch("accountId");
+  const amountStr = form.watch("amount");
   const { data: categories, isLoading: catsLoading } = useCategories(type);
+  const { data: accountsData, isLoading: accountsLoading } = useAccounts();
+  const accounts = useMemo(() => (accountsData?.accounts ?? []).filter((a) => a.status === "ACTIVE"), [accountsData]);
+  const selectedAccount = useMemo(() => accounts.find((a) => a.id === accountId) ?? null, [accounts, accountId]);
+
+  // ── Module 3: savings-account expense warning state ──
+  // The warning appears whenever the account is savings-marked; an explicit
+  // Confirm step is required. Blocked entirely when the amount exceeds the
+  // available balance (unless the account allows overdraft).
+  const [confirmedSavings, setConfirmedSavings] = useState(false);
+  const amount = Number(amountStr || 0) || 0;
+  const isSavingsSpend = Boolean(selectedAccount?.isSavings) && type === "EXPENSE" && amount > 0;
+  const projectedBalance = selectedAccount ? selectedAccount.balance - amount : null;
+  const exceedsBalance = Boolean(selectedAccount) && type === "EXPENSE" && amount > selectedAccount!.balance && !selectedAccount!.allowOverdraft;
+  const belowMin =
+    selectedAccount && type === "EXPENSE" && selectedAccount.minBalance != null && amount > 0 &&
+    projectedBalance != null && projectedBalance < selectedAccount.minBalance && !exceedsBalance;
+  const needsConfirm = isSavingsSpend && !confirmedSavings;
+
+  // Reset the confirmation whenever the account / amount / type changes so a
+  // stale "confirmed" state can never silently apply to a different expense.
+  useEffect(() => {
+    setConfirmedSavings(false);
+  }, [accountId, amountStr, type]);
 
   // Keep the focused field visible above the mobile keyboard: the modal body is
   // the only scroll container, so a short delayed scrollIntoView keeps the
@@ -83,14 +110,16 @@ export function TransactionModal() {
     if (open) {
       form.reset({
         type: editTx?.type ?? defaultType,
-        amount: editTx ? String(editTx.amount) : "",
+        amount: editTx ? String(editTx.amount) : txModalPrefill?.amount != null ? String(txModalPrefill.amount) : "",
         categoryId: editTx?.categoryId ?? "",
+        accountId: editTx?.accountId ?? "",
         date: editTx ? dateKey(editTx.date) : localTodayKey(),
-        description: editTx?.description ?? "",
+        description: editTx?.description ?? txModalPrefill?.description ?? "",
         notes: editTx?.notes ?? "",
       });
+      setConfirmedSavings(false);
     }
-  }, [open, editTx, defaultType, form]);
+  }, [open, editTx, defaultType, txModalPrefill, form]);
 
   // Clear category selection when the type changes (income sources ≠ expense categories).
   useEffect(() => {
@@ -124,6 +153,7 @@ export function TransactionModal() {
   }, [open]);
 
   const onSubmit = async (values: FormValues) => {
+    if (needsConfirm) return; // safety: the Confirm step gates the submit button
     try {
       await saveTx.mutateAsync({
         id: editTx?.id,
@@ -133,11 +163,12 @@ export function TransactionModal() {
         notes: values.notes || undefined,
         date: values.date,
         categoryId: values.categoryId,
+        accountId: values.accountId || null,
       });
       toast.success(
         isEdit
           ? `Transaction updated — all balances recalculated.`
-          : `${values.type === "INCOME" ? "Income" : "Expense"} of ${fin.money(Number(values.amount))} recorded.`
+          : `${values.type === "INCOME" ? "Income" : "Expense"} of ${fin.money(Number(values.amount))} recorded${selectedAccount ? ` through ${selectedAccount.name}` : ""}.`
       );
       closeTxModal();
     } catch (err) {
@@ -247,6 +278,113 @@ export function TransactionModal() {
                 </div>
                 {err("amount")}
               </div>
+
+              {/* Account (Module 3: expense source / income destination) */}
+              <div>
+                <Label htmlFor="tx-account">
+                  Account <span className="text-muted-foreground font-normal">(optional)</span>
+                </Label>
+                {accountsLoading ? (
+                  <Skeleton className="mt-1.5 h-10 w-full" />
+                ) : accounts.length === 0 ? (
+                  <p className="mt-1.5 rounded-lg border border-dashed border-border/70 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                    No tracked accounts yet — the transaction stays unassigned. Create accounts in Savings → Accounts.
+                  </p>
+                ) : (
+                  <Select value={accountId || "none"} onValueChange={(v) => form.setValue("accountId", v === "none" ? "" : v)}>
+                    <SelectTrigger id="tx-account" className="mt-1.5 w-full">
+                      <SelectValue placeholder="No tracked account" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No tracked account</SelectItem>
+                      {accounts.map((a) => (
+                        <SelectItem key={a.id} value={a.id}>
+                          <span className="flex items-center gap-2">
+                            <Wallet size={12} className={a.isSavings ? "text-savings" : "text-muted-foreground"} />
+                            <span className="truncate">{a.name}</span>
+                            <span className="ml-auto text-muted-foreground yoca-numeric">{fin.money(a.balance, { compact: true })}</span>
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+
+              {/* ── Module 3: savings-account expense warning ── */}
+              {selectedAccount && type === "EXPENSE" && amount > 0 && (
+                <div
+                  role="alert"
+                  className={cn(
+                    "rounded-xl border p-4",
+                    exceedsBalance
+                      ? "border-destructive/40 bg-destructive/10"
+                      : confirmedSavings
+                        ? "border-savings/40 bg-savings/10"
+                        : isSavingsSpend
+                          ? "border-savings/50 bg-savings/10"
+                          : "border-border/70 bg-muted/25"
+                  )}
+                >
+                  {isSavingsSpend && !confirmedSavings && !exceedsBalance && (
+                    <p className="flex items-start gap-2 text-sm font-semibold text-savings">
+                      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                      You are spending directly from your {selectedAccount.name}
+                    </p>
+                  )}
+                  {confirmedSavings && (
+                    <p className="flex items-start gap-2 text-sm font-semibold text-savings">
+                      <Check size={16} className="mt-0.5 shrink-0" />
+                      Confirmed — this expense will be deducted from {selectedAccount.name}.
+                    </p>
+                  )}
+                  {exceedsBalance && (
+                    <p className="flex items-start gap-2 text-sm font-semibold text-destructive">
+                      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                      This expense exceeds the available balance in {selectedAccount.name}
+                    </p>
+                  )}
+                  {!isSavingsSpend && !exceedsBalance && belowMin && (
+                    <p className="flex items-start gap-2 text-sm font-semibold text-savings">
+                      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                      Heads-up: this takes {selectedAccount.name} below its minimum balance
+                    </p>
+                  )}
+
+                  <div className="mt-2.5 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Current account balance</span>
+                      <span className="font-semibold yoca-numeric">{fin.money(selectedAccount.balance)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">This expense</span>
+                      <span className="font-semibold yoca-numeric text-expense">−{fin.money(amount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-1.5">
+                      <span className="text-muted-foreground">Remaining account balance</span>
+                      <span className={cn("font-bold yoca-numeric", (projectedBalance ?? 0) < 0 ? "text-destructive" : "text-foreground")}>
+                        {fin.money(projectedBalance ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {exceedsBalance && (
+                    <p className="mt-2 text-xs leading-relaxed text-destructive">
+                      Only {fin.money(selectedAccount.balance)} available. Reduce the amount, pick another account, or enable overdraft on the account (Savings → Accounts).
+                    </p>
+                  )}
+                  {belowMin && selectedAccount.minBalance != null && (
+                    <p className="mt-2 text-xs leading-relaxed text-savings">
+                      The balance would fall below the {fin.money(selectedAccount.minBalance)} minimum you set. You'll also get a low-balance notification.
+                    </p>
+                  )}
+                  {isSavingsSpend && !confirmedSavings && !exceedsBalance && (
+                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                      Spending from savings reduces your total savings and appears in savings analytics. Press <span className="font-semibold text-foreground">Confirm Expense</span> below to continue, or Cancel.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Category — compact grid in its own hard-clamped scroll box */}
               <div>
@@ -365,20 +503,34 @@ export function TransactionModal() {
             </div>
 
             {/* ── Row 3: Footer — always visible, never scrolled away.
-                On phones it also clears the home-indicator safe area. ── */}
+                Module 3: when spending from savings, the primary button first
+                becomes "Confirm Expense"; only after explicit confirmation can
+                the transaction be saved. On phones it also clears the
+                home-indicator safe area. ── */}
             <div className="flex items-center justify-end gap-2.5 border-t border-border/70 bg-background px-5 py-4 sm:px-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
               <Button type="button" variant="ghost" onClick={closeTxModal} disabled={saveTx.isPending}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={saveTx.isPending} className="min-w-36 font-semibold">
-                {saveTx.isPending ? (
-                  <><Loader2 size={14} className="mr-1.5 animate-spin" /> Saving…</>
-                ) : isEdit ? (
-                  <><Pencil size={14} className="mr-1.5" /> Save Changes</>
-                ) : (
-                  <><Plus size={14} className="mr-1.5" /> Save Transaction</>
-                )}
-              </Button>
+              {needsConfirm ? (
+                <Button
+                  type="button"
+                  onClick={() => setConfirmedSavings(true)}
+                  disabled={saveTx.isPending || exceedsBalance}
+                  className="min-w-36 border-savings/60 bg-savings/15 font-semibold text-savings hover:bg-savings/25"
+                >
+                  <AlertTriangle size={14} className="mr-1.5" /> Confirm Expense
+                </Button>
+              ) : (
+                <Button type="submit" disabled={saveTx.isPending || exceedsBalance} className="min-w-36 font-semibold">
+                  {saveTx.isPending ? (
+                    <><Loader2 size={14} className="mr-1.5 animate-spin" /> Saving…</>
+                  ) : isEdit ? (
+                    <><Pencil size={14} className="mr-1.5" /> Save Changes</>
+                  ) : (
+                    <><Plus size={14} className="mr-1.5" /> Save Transaction</>
+                  )}
+                </Button>
+              )}
             </div>
           </form>
         </DialogContent>

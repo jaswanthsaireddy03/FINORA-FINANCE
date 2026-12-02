@@ -21,6 +21,9 @@ export async function GET() {
         defaultPeriod: settings.defaultPeriod,
         theme: settings.theme,
         openingBalance: settings.openingBalance,
+        lowBalanceThreshold: settings.lowBalanceThreshold,
+        largeExpenseThreshold: settings.largeExpenseThreshold,
+        savingsDropPercent: settings.savingsDropPercent,
       },
     },
     { headers: noStore }

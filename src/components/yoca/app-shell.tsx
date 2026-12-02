@@ -32,6 +32,7 @@ import { DashboardView } from "@/components/yoca/dashboard-view";
 import { TransactionsView } from "@/components/yoca/transactions-view";
 import { ReportsView } from "@/components/yoca/reports-view";
 import { BudgetView } from "@/components/yoca/budget-view";
+import { SavingsView } from "@/components/yoca/savings-view";
 import { SettingsView } from "@/components/yoca/settings-view";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -40,13 +41,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
-  BarChart3, Download, LayoutDashboard, LogOut, Moon, PiggyBank, Plus, Receipt, Settings as SettingsIcon,
+  BarChart3, Coins, Download, LayoutDashboard, LogOut, Moon, PiggyBank, Plus, Receipt, Settings as SettingsIcon,
   Sun, User2, Wallet,
 } from "lucide-react";
 
 const NAV: { id: View; label: string; shortLabel: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Dashboard", shortLabel: "Dashboard", icon: LayoutDashboard },
-  { id: "transactions", label: "Transactions", shortLabel: "Transactions", icon: Receipt },
+  { id: "transactions", label: "Transactions", shortLabel: "Txns", icon: Receipt },
+  { id: "savings", label: "Savings", shortLabel: "Savings", icon: Coins },
   { id: "reports", label: "Reports & Analytics", shortLabel: "Analytics", icon: BarChart3 },
   { id: "budget", label: "Monthly Budget", shortLabel: "Budget", icon: PiggyBank },
 ];
@@ -54,6 +56,7 @@ const NAV: { id: View; label: string; shortLabel: string; icon: typeof LayoutDas
 const VIEW_ICONS: Record<View, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
   transactions: Receipt,
+  savings: Coins,
   reports: BarChart3,
   budget: PiggyBank,
   settings: SettingsIcon,
@@ -314,6 +317,7 @@ export function AppShell() {
     () => ({
       dashboard: DashboardView,
       transactions: TransactionsView,
+      savings: SavingsView,
       reports: ReportsView,
       budget: BudgetView,
       settings: SettingsView,
@@ -385,13 +389,14 @@ export function AppShell() {
         </footer>
       </div>
 
-      {/* Mobile bottom navigation: 4 tabs + a raised center Add FAB */}
+      {/* Mobile bottom navigation: 5 tabs + a raised center Add FAB
+          (Dashboard · Txns · [＋] · Savings · Analytics · Budget) */}
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl supports-[backdrop-filter]:bg-background/85"
         aria-label="Primary navigation"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-1">
+        <div className="mx-auto grid h-16 max-w-md grid-cols-6 items-center px-0.5">
           {NAV.slice(0, 2).map((item) => (
             <BottomTab key={item.id} item={item} active={view === item.id} onSelect={setView} />
           ))}

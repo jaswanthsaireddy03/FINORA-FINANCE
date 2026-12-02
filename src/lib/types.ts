@@ -19,6 +19,9 @@ export interface UserSettings {
   defaultPeriod: string;
   theme: string;
   openingBalance: number;
+  lowBalanceThreshold: number;
+  largeExpenseThreshold: number;
+  savingsDropPercent: number;
 }
 
 export interface Category {
@@ -40,6 +43,8 @@ export interface Transaction {
   categoryId: string;
   category: Category;
   recurringId: string | null;
+  accountId: string | null;
+  accountName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -166,6 +171,19 @@ export interface Goal {
   savedAmount: number;
   targetDate: string | null;
   description: string | null;
+  accountId: string | null;
+  accountName?: string | null;
+  progress?: number; // 0-100
+  createdAt: string;
+}
+
+export interface GoalTransaction {
+  id: string;
+  goalId: string;
+  type: "CONTRIBUTION" | "WITHDRAWAL";
+  amount: number;
+  date: string;
+  notes: string | null;
   createdAt: string;
 }
 
@@ -186,16 +204,177 @@ export interface Recurring {
 
 export interface AppNotification {
   id: string;
-  type: "BUDGET" | "RECURRING" | "SUMMARY" | "GOAL" | "OVERSPEND";
+  type: "BUDGET" | "RECURRING" | "SUMMARY" | "GOAL" | "OVERSPEND" | "SAVINGS" | "LOW_BALANCE" | "BILL" | "LARGE_EXPENSE";
   title: string;
   message: string;
   isRead: boolean;
   createdAt: string;
 }
 
+// ============ BANK ACCOUNTS / SAVINGS / TRANSFERS ============
+
+export type AccountType = "SAVINGS" | "SALARY" | "CURRENT" | "CASH" | "OTHER";
+export type AccountPurpose = "DAILY" | "SAVINGS" | "SALARY" | "EMERGENCY" | "INVESTMENT" | "OTHER";
+export type AccountStatus = "ACTIVE" | "INACTIVE";
+
+export interface BankAccountInfo {
+  id: string;
+  name: string;
+  bankName: string;
+  type: AccountType;
+  last4: string | null;
+  openingBalance: number;
+  purpose: AccountPurpose;
+  minBalance: number | null;
+  allowOverdraft: boolean;
+  status: AccountStatus;
+  isSavings: boolean;
+  balance: number;
+  credits: number;
+  debits: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccountsResponse {
+  accounts: BankAccountInfo[];
+  totals: {
+    combined: number;
+    savings: number;
+    savingsAccountsCount: number;
+    activeCount: number;
+  };
+}
+
+export interface AccountMovement {
+  id: string;
+  kind: "INCOME" | "EXPENSE" | "TRANSFER_IN" | "TRANSFER_OUT" | "SAVINGS_IN" | "SAVINGS_OUT" | "GOAL";
+  date: string;
+  description: string;
+  amount: number; // signed from the account's perspective (+ credit / − debit)
+  counterName?: string | null;
+}
+
+export interface AccountDetailResponse extends BankAccountInfo {
+  movements: AccountMovement[];
+  monthly: { month: string; label: string; credits: number; debits: number; net: number }[];
+}
+
+export interface AccountTransferInfo {
+  id: string;
+  fromAccountId: string;
+  toAccountId: string;
+  fromName: string;
+  toName: string;
+  amount: number;
+  date: string;
+  description: string;
+  notes: string | null;
+  status: "COMPLETED" | "CANCELLED";
+  createdAt: string;
+}
+
+export interface SavingsEntry {
+  id: string;
+  accountId: string;
+  account: { id: string; name: string; bankName: string; color?: string };
+  type: "DEPOSIT" | "WITHDRAWAL";
+  amount: number;
+  date: string;
+  description: string;
+  notes: string | null;
+  sourceType: "EXTERNAL" | "INTERNAL";
+  counterAccountId: string | null;
+  counterName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavingsEntryFilters {
+  search?: string;
+  accountId?: string;
+  type?: "DEPOSIT" | "WITHDRAWAL" | "ALL";
+  preset?: "today" | "thisWeek" | "thisMonth" | "lastMonth" | "thisYear" | "all" | "custom";
+  from?: string; // YYYY-MM-DD
+  to?: string; // YYYY-MM-DD
+  sortBy?: "date" | "amount";
+  order?: "asc" | "desc";
+  page?: number;
+  limit?: number;
+}
+
+export interface SavingsEntryListResponse {
+  entries: SavingsEntry[];
+  total: number;
+  page: number;
+  pageCount: number;
+  totals: { deposits: number; withdrawals: number; net: number };
+}
+
+export interface SavingsSummaryResponse {
+  month: string;
+  totalSavings: number;
+  addedThisMonth: number;
+  withdrawalsThisMonth: number;
+  netGrowthThisMonth: number;
+  savingsAccountsCount: number;
+  monthStartSavings: number;
+  prevMonth: { added: number; withdrawals: number; net: number };
+  daily: { date: string; label: string; deposits: number; withdrawals: number }[];
+  monthly: { month: string; label: string; deposits: number; withdrawals: number; net: number; endBalance: number }[];
+  yearly: { year: number; deposits: number; withdrawals: number; net: number }[];
+  byAccount: { id: string; name: string; balance: number; deposits: number; withdrawals: number }[];
+}
+
+export interface RecurringBillInfo {
+  id: string;
+  name: string;
+  amount: number;
+  dueDate: string;
+  frequency: Frequency;
+  accountId: string | null;
+  accountName: string | null;
+  reminderDaysBefore: number;
+  notes: string | null;
+  lastPaidAt: string | null;
+  isActive: boolean;
+  daysUntilDue: number;
+  createdAt: string;
+}
+
+export interface NetWorthItemInfo {
+  id: string;
+  kind: "ASSET" | "LIABILITY";
+  category: string;
+  name: string;
+  amount: number;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NetWorthResponse {
+  assets: { accounts: number; investments: number; other: number; total: number };
+  liabilities: { loans: number; creditCards: number; other: number; total: number };
+  netWorth: number;
+  items: NetWorthItemInfo[];
+}
+
+export interface SpendingInsight {
+  id: string;
+  icon: string;
+  tone: "positive" | "negative" | "neutral";
+  title: string;
+  text: string;
+}
+
 export interface CalendarDay {
   income: number;
   expenses: number;
+  savingsIn: number;
+  savingsOut: number;
+  transfers: number;
+  bills: number;
   count: number;
 }
 
@@ -203,6 +382,7 @@ export interface CalendarResponse {
   month: string;
   days: Record<number, CalendarDay>;
   recurring: { date: string; description: string; amount: number; type: TxType }[];
+  bills: { date: string; description: string; amount: number }[];
 }
 
 export interface MonthlySummaryResponse {
