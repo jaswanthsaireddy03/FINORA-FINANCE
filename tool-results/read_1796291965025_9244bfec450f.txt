@@ -1,0 +1,547 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useMemo, useRef, useState } from "react";
+     4→import { useForm } from "react-hook-form";
+     5→import { zodResolver } from "@hookform/resolvers/zod";
+     6→import { z } from "zod";
+     7→import { toast } from "sonner";
+     8→import { useAccounts, useCategories, useSaveTransaction } from "@/lib/hooks";
+     9→import { useYocaStore } from "@/lib/store";
+    10→import { QueuedOfflineError } from "@/lib/api";
+    11→import { dateKey, localTodayKey, getCurrencySymbol } from "@/lib/format";
+    12→import { CategoryIcon, useFin } from "@/components/yoca/shared";
+    13→import { CategoryManagerModal } from "@/components/yoca/category-manager-modal";
+    14→import { Button } from "@/components/ui/button";
+    15→import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+    16→import { Input } from "@/components/ui/input";
+    17→import { Label } from "@/components/ui/label";
+    18→import { Textarea } from "@/components/ui/textarea";
+    19→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+    20→import { Skeleton } from "@/components/ui/skeleton";
+    21→import { cn } from "@/lib/utils";
+    22→import { AlertTriangle, ArrowDownLeft, ArrowUpRight, CalendarDays, Check, FileText, Loader2, Pencil, Plus, Settings2, Wallet } from "lucide-react";
+    23→
+    24→const schema = z.object({
+    25→  type: z.enum(["EXPENSE", "INCOME"]),
+    26→  amount: z
+    27→    .string()
+    28→    .min(1, "Enter an amount")
+    29→    .refine((v) => Number(v) > 0, "Amount must be greater than zero")
+    30→    .refine((v) => Number(v) <= 999_999_999, "Amount is too large")
+    31→    .refine((v) => Number.isFinite(Number(v)) && /^\d+(\.\d{1,2})?$/.test(v.replace(/,/g, "")), "Enter a valid amount (up to 2 decimals)"),
+    32→  categoryId: z.string().min(1, "Select a category"),
+    33→  accountId: z.string(), // "" = unassigned (no tracked account)
+    34→  date: z.string().min(1, "Select a date"),
+    35→  description: z.string().trim().min(1, "Description is required").max(120, "Keep it under 120 characters"),
+    36→  notes: z.string().max(500, "Keep notes under 500 characters").optional(),
+    37→});
+    38→
+    39→type FormValues = z.infer<typeof schema>;
+    40→
+    41→/* Layout contract (see repo docs / modal spec):
+    42→ * ┌──────────────────────────────────────────────┐  DialogContent  — flex column,
+    43→ * │  HEADER (row 1: auto)                        │  overflow-hidden, p-0, gap-0.
+    44→ * │ ──────────────────────────────────────────── │  form is an explicit CSS GRID
+    45→ * │  BODY (row 2: minmax(0,1fr))  ← scrolls      │  with rows [auto minmax(0,1fr)
+    46→ * │   ├ Expense/Income toggle                    │  auto]: the middle track is
+    47→ * │   ├ Amount                                   │  hard-clamped to the remaining
+    48→ * │   ├ Category box ─ grid scroll ≤ 190px       │  space, so its content can
+    49→ * │   ├ Date                                     │  never push the footer out or
+    50→ * │   ├ Description                              │  paint behind other fields.
+    51→ * │   └ Notes                                    │  The category grid has its own
+    52→ * ├──────────────────────────────────────────────┤  max-height + overflow on the
+    53→ * │  FOOTER (row 3: auto) — always visible       │  SAME element → independent
+    54→ * └──────────────────────────────────────────────┘  scrolling, no overlap.     */
+    55→export function TransactionModal() {
+    56→  const { open, editTx, defaultType, prefill: txModalPrefill } = useYocaStore((s) => s.txModal);
+    57→  const closeTxModal = useYocaStore((s) => s.closeTxModal);
+    58→  const [manageOpen, setManageOpen] = useState(false);
+    59→  const saveTx = useSaveTransaction();
+    60→  const fin = useFin();
+    61→  // Scroll affordances: soft fades hinting more content below the fold of
+    62→  // (a) the category grid's own scroll area and (b) the form body scroll area.
+    63→  const catScrollRef = useRef<HTMLDivElement>(null);
+    64→  const [catsAtBottom, setCatsAtBottom] = useState(true);
+    65→  const [bodyAtBottom, setBodyAtBottom] = useState(true);
+    66→
+    67→  const form = useForm<FormValues>({
+    68→    resolver: zodResolver(schema),
+    69→    defaultValues: { type: "EXPENSE", amount: "", categoryId: "", accountId: "", date: localTodayKey(), description: "", notes: "" },
+    70→  });
+    71→
+    72→  const type = form.watch("type");
+    73→  const categoryId = form.watch("categoryId");
+    74→  const accountId = form.watch("accountId");
+    75→  const amountStr = form.watch("amount");
+    76→  const { data: categories, isLoading: catsLoading } = useCategories(type);
+    77→  const { data: accountsData, isLoading: accountsLoading } = useAccounts();
+    78→  const accounts = useMemo(() => (accountsData?.accounts ?? []).filter((a) => a.status === "ACTIVE"), [accountsData]);
+    79→  const selectedAccount = useMemo(() => accounts.find((a) => a.id === accountId) ?? null, [accounts, accountId]);
+    80→
+    81→  // ── Module 3: savings-account expense warning state ──
+    82→  // The warning appears whenever the account is savings-marked; an explicit
+    83→  // Confirm step is required. Blocked entirely when the amount exceeds the
+    84→  // available balance (unless the account allows overdraft).
+    85→  const [confirmedSavings, setConfirmedSavings] = useState(false);
+    86→  const amount = Number(amountStr || 0) || 0;
+    87→  const isSavingsSpend = Boolean(selectedAccount?.isSavings) && type === "EXPENSE" && amount > 0;
+    88→  const projectedBalance = selectedAccount ? selectedAccount.balance - amount : null;
+    89→  const exceedsBalance = Boolean(selectedAccount) && type === "EXPENSE" && amount > selectedAccount!.balance && !selectedAccount!.allowOverdraft;
+    90→  const belowMin =
+    91→    selectedAccount && type === "EXPENSE" && selectedAccount.minBalance != null && amount > 0 &&
+    92→    projectedBalance != null && projectedBalance < selectedAccount.minBalance && !exceedsBalance;
+    93→  const needsConfirm = isSavingsSpend && !confirmedSavings;
+    94→
+    95→  // Reset the confirmation whenever the account / amount / type changes so a
+    96→  // stale "confirmed" state can never silently apply to a different expense.
+    97→  useEffect(() => {
+    98→    setConfirmedSavings(false);
+    99→  }, [accountId, amountStr, type]);
+   100→
+   101→  // Keep the focused field visible above the mobile keyboard: the modal body is
+   102→  // the only scroll container, so a short delayed scrollIntoView keeps the
+   103→  // active input in view (the footer is grid-pinned and never scrolls away).
+   104→  const keepVisible = (e: React.FocusEvent<HTMLElement>) => {
+   105→    window.setTimeout(() => e.target?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
+   106→  };
+   107→
+   108→  // Reset the form whenever the modal opens (create vs edit).
+   109→  useEffect(() => {
+   110→    if (open) {
+   111→      form.reset({
+   112→        type: editTx?.type ?? defaultType,
+   113→        amount: editTx ? String(editTx.amount) : txModalPrefill?.amount != null ? String(txModalPrefill.amount) : "",
+   114→        categoryId: editTx?.categoryId ?? "",
+   115→        accountId: editTx?.accountId ?? "",
+   116→        date: editTx ? dateKey(editTx.date) : localTodayKey(),
+   117→        description: editTx?.description ?? txModalPrefill?.description ?? "",
+   118→        notes: editTx?.notes ?? "",
+   119→      });
+   120→      setConfirmedSavings(false);
+   121→    }
+   122→  }, [open, editTx, defaultType, txModalPrefill, form]);
+   123→
+   124→  // Clear category selection when the type changes (income sources ≠ expense categories).
+   125→  useEffect(() => {
+   126→    if (open) {
+   127→      const sub = form.watch((_, info) => {
+   128→        if (info.name === "type") {
+   129→          const current = form.getValues("categoryId");
+   130→          const belongs = (categories ?? []).some((c) => c.id === current);
+   131→          if (current && !belongs) form.setValue("categoryId", "");
+   132→        }
+   133→      });
+   134→      return () => sub.unsubscribe();
+   135→    }
+   136→  }, [open, form, categories]);
+   137→
+   138→  const isEdit = Boolean(editTx);
+   139→  const cats = useMemo(() => categories ?? [], [categories]);
+   140→
+   141→  // Re-evaluate whether the category grid is scrollable (and where) whenever
+   142→  // the modal opens or the category list changes.
+   143→  useEffect(() => {
+   144→    const el = catScrollRef.current;
+   145→    if (!el) return;
+   146→    setCatsAtBottom(el.scrollHeight - el.clientHeight <= 8);
+   147→  }, [open, cats, type]);
+   148→
+   149→  // When the modal opens, the body always starts at the top (fresh mount),
+   150→  // so the bottom fade only shows once there is content below the fold.
+   151→  useEffect(() => {
+   152→    if (open) setBodyAtBottom(false);
+   153→  }, [open]);
+   154→
+   155→  const onSubmit = async (values: FormValues) => {
+   156→    if (needsConfirm) return; // safety: the Confirm step gates the submit button
+   157→    try {
+   158→      await saveTx.mutateAsync({
+   159→        id: editTx?.id,
+   160→        type: values.type,
+   161→        amount: Number(values.amount.replace(/,/g, "")),
+   162→        description: values.description,
+   163→        notes: values.notes || undefined,
+   164→        date: values.date,
+   165→        categoryId: values.categoryId,
+   166→        accountId: values.accountId || null,
+   167→      });
+   168→      toast.success(
+   169→        isEdit
+   170→          ? `Transaction updated — all balances recalculated.`
+   171→          : `${values.type === "INCOME" ? "Income" : "Expense"} of ${fin.money(Number(values.amount))} recorded${selectedAccount ? ` through ${selectedAccount.name}` : ""}.`
+   172→      );
+   173→      closeTxModal();
+   174→    } catch (err) {
+   175→      if (err instanceof QueuedOfflineError) {
+   176→        toast.warning("Offline — saved locally. It will sync automatically when you're back online.");
+   177→        closeTxModal();
+   178→      } else {
+   179→        toast.error(err instanceof Error ? err.message : "Could not save the transaction.");
+   180→      }
+   181→    }
+   182→  };
+   183→
+   184→  const err = (name: keyof FormValues) => {
+   185→    const e = form.formState.errors[name];
+   186→    return e?.message ? <p className="mt-1.5 text-xs text-destructive">{e.message}</p> : null;
+   187→  };
+   188→
+   189→  return (
+   190→    <>
+   191→      <Dialog open={open} onOpenChange={(o) => (o ? null : closeTxModal())}>
+   192→        {/* Shell: flex column with overflow-hidden so no child can ever paint
+   193→            outside the modal. On phones (<768px) the base Dialog renders this
+   194→            as an edge-to-edge bottom sheet; sm+ keeps the centered 520px dialog. */}
+   195→        <DialogContent
+   196→          className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-[520px] sm:max-w-[520px] max-h-[92dvh] sm:max-h-[90vh] lg:max-h-[85vh]"
+   197→        >
+   198→          <form
+   199→            onSubmit={form.handleSubmit(onSubmit)}
+   200→            noValidate
+   201→            className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto]"
+   202→          >
+   203→            {/* ── Row 1: Header — always visible, never scrolls away ── */}
+   204→            <DialogHeader className="border-b border-border/70 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+   205→              <DialogTitle className="flex items-center gap-2.5 pr-8 text-lg">
+   206→                <span className={cn(
+   207→                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border",
+   208→                  type === "INCOME" ? "bg-income/12 text-income border-income/25" : "bg-expense/12 text-expense border-expense/25"
+   209→                )}>
+   210→                  {type === "INCOME" ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}
+   211→                </span>
+   212→                {isEdit ? "Edit Transaction" : "Add Transaction"}
+   213→              </DialogTitle>
+   214→              <DialogDescription className="mt-1.5 text-xs leading-relaxed">
+   215→                {type === "INCOME"
+   216→                  ? "Record money received. Income sources are kept separate from expense categories."
+   217→                  : "Record money spent. Expense categories are kept separate from income sources."}
+   218→              </DialogDescription>
+   219→            </DialogHeader>
+   220→
+   221→            {/* ── Row 2: Form body — the ONLY vertically scrolling area ── */}
+   222→            <div className="relative min-h-0">
+   223→              <div
+   224→                className="h-full space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6"
+   225→                onScroll={(e) => {
+   226→                  const el = e.currentTarget;
+   227→                  setBodyAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight <= 8);
+   228→                }}
+   229→              >
+   230→              {/* Expense / Income selection */}
+   231→              <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Transaction type">
+   232→                {(["EXPENSE", "INCOME"] as const).map((t) => {
+   233→                  const active = type === t;
+   234→                  return (
+   235→                    <button
+   236→                      key={t}
+   237→                      type="button"
+   238→                      role="radio"
+   239→                      aria-checked={active}
+   240→                      onClick={() => form.setValue("type", t, { shouldValidate: false })}
+   241→                      className={cn(
+   242→                        "flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-all",
+   243→                        t === "INCOME"
+   244→                          ? active
+   245→                            ? "border-income/60 bg-income/12 text-income shadow-md shadow-income/10"
+   246→                            : "border-border text-muted-foreground hover:border-income/40 hover:text-income"
+   247→                          : active
+   248→                            ? "border-expense/60 bg-expense/12 text-expense shadow-md shadow-expense/10"
+   249→                            : "border-border text-muted-foreground hover:border-expense/40 hover:text-expense"
+   250→                      )}
+   251→                    >
+   252→                      {t === "INCOME" ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
+   253→                      {t === "INCOME" ? "Income" : "Expense"}
+   254→                    </button>
+   255→                  );
+   256→                })}
+   257→              </div>
+   258→
+   259→              {/* Amount */}
+   260→              <div>
+   261→                <Label htmlFor="tx-amount">Amount <span className="text-destructive">*</span></Label>
+   262→                <div className="relative mt-1.5">
+   263→                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-semibold pointer-events-none">
+   264→                    {getCurrencySymbol(fin.currency)}
+   265→                  </span>
+   266→                  <Input
+   267→                    id="tx-amount"
+   268→                    inputMode="decimal"
+   269→                    placeholder="0.00"
+   270→                    autoComplete="off"
+   271→                    className="h-12 pl-10 pr-16 text-lg font-semibold yoca-numeric"
+   272→                    {...form.register("amount")}
+   273→                    onFocus={keepVisible}
+   274→                  />
+   275→                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[0.65rem] text-muted-foreground uppercase tracking-wider">
+   276→                    {fin.currency}
+   277→                  </span>
+   278→                </div>
+   279→                {err("amount")}
+   280→              </div>
+   281→
+   282→              {/* Account (Module 3: expense source / income destination) */}
+   283→              <div>
+   284→                <Label htmlFor="tx-account">
+   285→                  Account <span className="text-muted-foreground font-normal">(optional)</span>
+   286→                </Label>
+   287→                {accountsLoading ? (
+   288→                  <Skeleton className="mt-1.5 h-10 w-full" />
+   289→                ) : accounts.length === 0 ? (
+   290→                  <p className="mt-1.5 rounded-lg border border-dashed border-border/70 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+   291→                    No tracked accounts yet — the transaction stays unassigned. Create accounts in Savings → Accounts.
+   292→                  </p>
+   293→                ) : (
+   294→                  <Select value={accountId || "none"} onValueChange={(v) => form.setValue("accountId", v === "none" ? "" : v)}>
+   295→                    <SelectTrigger id="tx-account" className="mt-1.5 w-full">
+   296→                      <SelectValue placeholder="No tracked account" />
+   297→                    </SelectTrigger>
+   298→                    <SelectContent>
+   299→                      <SelectItem value="none">No tracked account</SelectItem>
+   300→                      {accounts.map((a) => (
+   301→                        <SelectItem key={a.id} value={a.id}>
+   302→                          <span className="flex items-center gap-2">
+   303→                            <Wallet size={12} className={a.isSavings ? "text-savings" : "text-muted-foreground"} />
+   304→                            <span className="truncate">{a.name}</span>
+   305→                            <span className="ml-auto text-muted-foreground yoca-numeric">{fin.money(a.balance, { compact: true })}</span>
+   306→                          </span>
+   307→                        </SelectItem>
+   308→                      ))}
+   309→                    </SelectContent>
+   310→                  </Select>
+   311→                )}
+   312→              </div>
+   313→
+   314→              {/* ── Module 3: savings-account expense warning ── */}
+   315→              {selectedAccount && type === "EXPENSE" && amount > 0 && (
+   316→                <div
+   317→                  role="alert"
+   318→                  className={cn(
+   319→                    "rounded-xl border p-4",
+   320→                    exceedsBalance
+   321→                      ? "border-destructive/40 bg-destructive/10"
+   322→                      : confirmedSavings
+   323→                        ? "border-savings/40 bg-savings/10"
+   324→                        : isSavingsSpend
+   325→                          ? "border-savings/50 bg-savings/10"
+   326→                          : "border-border/70 bg-muted/25"
+   327→                  )}
+   328→                >
+   329→                  {isSavingsSpend && !confirmedSavings && !exceedsBalance && (
+   330→                    <p className="flex items-start gap-2 text-sm font-semibold text-savings">
+   331→                      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+   332→                      You are spending directly from your {selectedAccount.name}
+   333→                    </p>
+   334→                  )}
+   335→                  {confirmedSavings && (
+   336→                    <p className="flex items-start gap-2 text-sm font-semibold text-savings">
+   337→                      <Check size={16} className="mt-0.5 shrink-0" />
+   338→                      Confirmed — this expense will be deducted from {selectedAccount.name}.
+   339→                    </p>
+   340→                  )}
+   341→                  {exceedsBalance && (
+   342→                    <p className="flex items-start gap-2 text-sm font-semibold text-destructive">
+   343→                      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+   344→                      This expense exceeds the available balance in {selectedAccount.name}
+   345→                    </p>
+   346→                  )}
+   347→                  {!isSavingsSpend && !exceedsBalance && belowMin && (
+   348→                    <p className="flex items-start gap-2 text-sm font-semibold text-savings">
+   349→                      <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+   350→                      Heads-up: this takes {selectedAccount.name} below its minimum balance
+   351→                    </p>
+   352→                  )}
+   353→
+   354→                  <div className="mt-2.5 space-y-1 text-xs">
+   355→                    <div className="flex items-center justify-between gap-2">
+   356→                      <span className="text-muted-foreground">Current account balance</span>
+   357→                      <span className="font-semibold yoca-numeric">{fin.money(selectedAccount.balance)}</span>
+   358→                    </div>
+   359→                    <div className="flex items-center justify-between gap-2">
+   360→                      <span className="text-muted-foreground">This expense</span>
+   361→                      <span className="font-semibold yoca-numeric text-expense">−{fin.money(amount)}</span>
+   362→                    </div>
+   363→                    <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-1.5">
+   364→                      <span className="text-muted-foreground">Remaining account balance</span>
+   365→                      <span className={cn("font-bold yoca-numeric", (projectedBalance ?? 0) < 0 ? "text-destructive" : "text-foreground")}>
+   366→                        {fin.money(projectedBalance ?? 0)}
+   367→                      </span>
+   368→                    </div>
+   369→                  </div>
+   370→
+   371→                  {exceedsBalance && (
+   372→                    <p className="mt-2 text-xs leading-relaxed text-destructive">
+   373→                      Only {fin.money(selectedAccount.balance)} available. Reduce the amount, pick another account, or enable overdraft on the account (Savings → Accounts).
+   374→                    </p>
+   375→                  )}
+   376→                  {belowMin && selectedAccount.minBalance != null && (
+   377→                    <p className="mt-2 text-xs leading-relaxed text-savings">
+   378→                      The balance would fall below the {fin.money(selectedAccount.minBalance)} minimum you set. You'll also get a low-balance notification.
+   379→                    </p>
+   380→                  )}
+   381→                  {isSavingsSpend && !confirmedSavings && !exceedsBalance && (
+   382→                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+   383→                      Spending from savings reduces your total savings and appears in savings analytics. Press <span className="font-semibold text-foreground">Confirm Expense</span> below to continue, or Cancel.
+   384→                    </p>
+   385→                  )}
+   386→                </div>
+   387→              )}
+   388→
+   389→              {/* Category — compact grid in its own hard-clamped scroll box */}
+   390→              <div>
+   391→                <div className="flex items-center justify-between">
+   392→                  <Label>{type === "INCOME" ? "Income Source" : "Category"} <span className="text-destructive">*</span></Label>
+   393→                  <button
+   394→                    type="button"
+   395→                    onClick={() => setManageOpen(true)}
+   396→                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+   397→                  >
+   398→                    <Settings2 size={12} /> Manage
+   399→                  </button>
+   400→                </div>
+   401→                {catsLoading ? (
+   402→                  <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+   403→                    {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
+   404→                  </div>
+   405→                ) : cats.length === 0 ? (
+   406→                  <p className="mt-2 text-xs text-muted-foreground">No categories yet — create one first.</p>
+   407→                ) : (
+   408→                  <div className="relative mt-2 overflow-hidden rounded-xl border border-border bg-muted/20">
+   409→                    {/* max-height + overflow-y on the SAME element: hard clamp
+   410→                        sized to exactly FULL card rows (mobile 2 rows = 130px,
+   411→                        desktop 3 rows = 192px), so the grid always cuts at a
+   412→                        row boundary — never mid-card — and extra categories
+   413→                        scroll INSIDE this box. It can never grow into the
+   414→                        Date/Description/Notes sections below. */}
+   415→                    <div
+   416→                      ref={catScrollRef}
+   417→                      className="max-h-[130px] overflow-y-auto overscroll-contain p-1.5 sm:max-h-[192px]"
+   418→                      onScroll={(e) => {
+   419→                        const el = e.currentTarget;
+   420→                        setCatsAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight <= 8);
+   421→                      }}
+   422→                    >
+   423→                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+   424→                        {cats.map((c) => {
+   425→                          const active = categoryId === c.id;
+   426→                          return (
+   427→                            <button
+   428→                              key={c.id}
+   429→                              type="button"
+   430→                              onClick={() => form.setValue("categoryId", c.id, { shouldValidate: true })}
+   431→                              aria-pressed={active}
+   432→                              title={c.name}
+   433→                              className={cn(
+   434→                                "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-center transition-all",
+   435→                                active
+   436→                                  ? "border-primary bg-primary/12 text-foreground shadow-sm"
+   437→                                  : "border-transparent text-muted-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+   438→                              )}
+   439→                            >
+   440→                              <span
+   441→                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+   442→                                style={{ backgroundColor: `${c.color ?? "#64748b"}1f`, color: c.color ?? "#64748b" }}
+   443→                              >
+   444→                                {active ? <Check size={13} /> : <CategoryIcon category={c} size={13} />}
+   445→                              </span>
+   446→                              <span className="w-full truncate text-[0.7rem] font-medium leading-tight">{c.name}</span>
+   447→                            </button>
+   448→                          );
+   449→                        })}
+   450→                      </div>
+   451→                    </div>
+   452→                    {/* Scroll affordance: soft fade hinting more categories below.
+   453→                        Fades out once the grid is scrolled to its end. */}
+   454→                    <div
+   455→                      aria-hidden="true"
+   456→                      className={cn(
+   457→                        "pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-background via-background/85 to-transparent transition-opacity duration-200",
+   458→                        catsAtBottom ? "opacity-0" : "opacity-100"
+   459→                      )}
+   460→                    />
+   461→                  </div>
+   462→                )}
+   463→                {err("categoryId")}
+   464→              </div>
+   465→
+   466→              {/* Date */}
+   467→              <div>
+   468→                <Label htmlFor="tx-date">Date <span className="text-destructive">*</span></Label>
+   469→                <div className="relative mt-1.5">
+   470→                  <CalendarDays size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+   471→                  <Input id="tx-date" type="date" className="pl-9" {...form.register("date")} onFocus={keepVisible} />
+   472→                </div>
+   473→                {err("date")}
+   474→              </div>
+   475→
+   476→              {/* Description */}
+   477→              <div>
+   478→                <Label htmlFor="tx-desc">Description <span className="text-destructive">*</span></Label>
+   479→                <div className="relative mt-1.5">
+   480→                  <FileText size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+   481→                  <Input id="tx-desc" placeholder={type === "INCOME" ? "e.g. October salary" : "e.g. Weekly groceries"} className="pl-9"
+   482→                    {...form.register("description")} onFocus={keepVisible} />
+   483→                </div>
+   484→                {err("description")}
+   485→              </div>
+   486→
+   487→              {/* Notes (optional) */}
+   488→              <div>
+   489→                <Label htmlFor="tx-notes">Notes <span className="text-muted-foreground font-normal">(optional)</span></Label>
+   490→                <Textarea id="tx-notes" rows={2} placeholder="Any additional details…" className="mt-1.5 resize-none" {...form.register("notes")} onFocus={keepVisible} />
+   491→                {err("notes")}
+   492→              </div>
+   493→              </div>
+   494→              {/* Body scroll affordance: fades the bottom edge of the scroll
+   495→                  area so the fold reads as intentional, never as clipped UI. */}
+   496→              <div
+   497→                aria-hidden="true"
+   498→                className={cn(
+   499→                  "pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background via-background/80 to-transparent transition-opacity duration-200",
+   500→                  bodyAtBottom ? "opacity-0" : "opacity-100"
+   501→                )}
+   502→              />
+   503→            </div>
+   504→
+   505→            {/* ── Row 3: Footer — always visible, never scrolled away.
+   506→                Module 3: when spending from savings, the primary button first
+   507→                becomes "Confirm Expense"; only after explicit confirmation can
+   508→                the transaction be saved. On phones it also clears the
+   509→                home-indicator safe area. ── */}
+   510→            <div className="flex items-center justify-end gap-2.5 border-t border-border/70 bg-background px-5 py-4 sm:px-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+   511→              <Button type="button" variant="ghost" onClick={closeTxModal} disabled={saveTx.isPending}>
+   512→                Cancel
+   513→              </Button>
+   514→              {needsConfirm ? (
+   515→                <Button
+   516→                  type="button"
+   517→                  onClick={() => setConfirmedSavings(true)}
+   518→                  disabled={saveTx.isPending || exceedsBalance}
+   519→                  className="min-w-36 border-savings/60 bg-savings/15 font-semibold text-savings hover:bg-savings/25"
+   520→                >
+   521→                  <AlertTriangle size={14} className="mr-1.5" /> Confirm Expense
+   522→                </Button>
+   523→              ) : (
+   524→                <Button type="submit" disabled={saveTx.isPending || exceedsBalance} className="min-w-36 font-semibold">
+   525→                  {saveTx.isPending ? (
+   526→                    <><Loader2 size={14} className="mr-1.5 animate-spin" /> Saving…</>
+   527→                  ) : isEdit ? (
+   528→                    <><Pencil size={14} className="mr-1.5" /> Save Changes</>
+   529→                  ) : (
+   530→                    <><Plus size={14} className="mr-1.5" /> Save Transaction</>
+   531→                  )}
+   532→                </Button>
+   533→              )}
+   534→            </div>
+   535→          </form>
+   536→        </DialogContent>
+   537→      </Dialog>
+   538→
+   539→      <CategoryManagerModal
+   540→        open={manageOpen}
+   541→        onOpenChange={setManageOpen}
+   542→        defaultType={type}
+   543→      />
+   544→    </>
+   545→  );
+   546→}
+   547→

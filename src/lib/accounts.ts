@@ -5,12 +5,18 @@
 // deletes and cancellations recalculate everything automatically and makes it
 // structurally impossible for a partial update to leave balances inconsistent.
 //
-// ACCOUNTING RULES (Module 8):
+// ACCOUNTING RULES (Module 8 + Savings-Source rule):
 //  · Account Balance = Opening + Credits − Debits.
 //  · A transfer between own accounts is neither income nor expense.
 //  · A savings deposit from a tracked account is an internal transfer (the
 //    counter account is debited); an external deposit is new tracked money.
-//  · An expense paid from a savings account IS an expense and debits it.
+//  · SAVINGS-SOURCE RULE (Expense): an expense whose source account is
+//    savings-marked CREDITS that account — the savings balance grows by the
+//    amount while the available balance falls by it (the money moves out of
+//    the spendable pool and lands in savings).
+//  · SAVINGS-SOURCE RULE (Income): income received into a savings-marked
+//    account credits it (savings grows) and leaves the available balance
+//    unchanged (it is excluded from the spendable pool; see api/summary).
 //  · Total Savings = Σ balances of savings-marked accounts.
 
 import type { AccountTransfer, BankAccount, SavingsTransaction, Transaction } from "@prisma/client";
@@ -105,9 +111,17 @@ export function computeBalances(rows: MovementRows, opts: { before?: Date } = {}
       if (s.counterAccountId) credit(s.counterAccountId, s.amount);
     }
   }
+  // Savings-source rule: an expense sourced from a savings-marked account
+  // CREDITS the account (savings grows by the amount) instead of debiting it.
+  // Income into a savings account credits it as before. Because balances are
+  // purely derived here, editing/deleting a transaction automatically reverses
+  // its previous effect and applies the corrected one — no stored balances to
+  // drift and no possibility of duplicate updates.
+  const savingsAccountIds = new Set(rows.accounts.filter(isSavingsAccount).map((a) => a.id));
   for (const t of rows.txs) {
     if (!t.accountId || t.date.getTime() > cutoff) continue;
     if (t.type === "INCOME") credit(t.accountId, t.amount);
+    else if (savingsAccountIds.has(t.accountId)) credit(t.accountId, t.amount);
     else debit(t.accountId, t.amount);
   }
   return map;
@@ -128,10 +142,12 @@ export function isSavingsAccount(a: Pick<BankAccount, "type" | "purpose">): bool
 
 export interface SavingsFlows {
   /** Money that entered savings accounts in the window (deposits, transfers in,
-   *  income received into savings, withdrawal legs back into savings). */
+   *  income received into savings, savings-sourced expenses — which credit the
+   *  account per the savings-source rule — and withdrawal legs back into savings). */
   inflow: number;
-  /** Money that left savings accounts (withdrawals, transfers out, expenses paid
-   *  directly from savings, deposit legs out of savings). */
+  /** Money that left savings accounts (withdrawals, transfers out, deposit legs
+   *  out of savings — savings-sourced expenses no longer appear here because
+   *  they increase, not decrease, the savings balance). */
   outflow: number;
   inflowByDay: Map<string, number>; // dateKey -> amount
   outflowByDay: Map<string, number>;
@@ -176,10 +192,11 @@ export function computeSavingsFlows(rows: MovementRows, from: Date, to: Date): S
   }
   for (const t of rows.txs) {
     if (!t.accountId || !inRange(t.date)) continue;
-    const isSavings = savingsIds.has(t.accountId);
-    if (!isSavings) continue;
-    if (t.type === "INCOME") addIn(t.date, t.amount);
-    else addOut(t.date, t.amount);
+    // Savings-source rule: a transaction sourced from a savings-marked account
+    // always ADDS to the savings balance — income received into savings and
+    // savings-sourced expenses both credit the account — so both count as
+    // savings inflow here.
+    if (savingsIds.has(t.accountId)) addIn(t.date, t.amount);
   }
 
   return { inflow, outflow, inflowByDay, outflowByDay };

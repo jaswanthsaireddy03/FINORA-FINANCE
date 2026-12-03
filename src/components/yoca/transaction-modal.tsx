@@ -84,9 +84,17 @@ export function TransactionModal() {
   // available balance (unless the account allows overdraft).
   const [confirmedSavings, setConfirmedSavings] = useState(false);
   const amount = Number(amountStr || 0) || 0;
-  const isSavingsSpend = Boolean(selectedAccount?.isSavings) && type === "EXPENSE" && amount > 0;
-  const projectedBalance = selectedAccount ? selectedAccount.balance - amount : null;
-  const exceedsBalance = Boolean(selectedAccount) && type === "EXPENSE" && amount > selectedAccount!.balance && !selectedAccount!.allowOverdraft;
+  const savingsSource = Boolean(selectedAccount?.isSavings);
+  const isSavingsSpend = savingsSource && type === "EXPENSE" && amount > 0;
+  // SAVINGS-SOURCE RULE: an expense sourced from a savings-marked account
+  // CREDITS the account (savings grows by the amount), so the projection adds
+  // instead of subtracts and the amount can never exceed the balance.
+  const projectedBalance = selectedAccount
+    ? type === "EXPENSE" && savingsSource
+      ? selectedAccount.balance + amount
+      : selectedAccount.balance - amount
+    : null;
+  const exceedsBalance = Boolean(selectedAccount) && type === "EXPENSE" && !savingsSource && amount > selectedAccount!.balance && !selectedAccount!.allowOverdraft;
   const belowMin =
     selectedAccount && type === "EXPENSE" && selectedAccount.minBalance != null && amount > 0 &&
     projectedBalance != null && projectedBalance < selectedAccount.minBalance && !exceedsBalance;

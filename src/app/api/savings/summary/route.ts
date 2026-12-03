@@ -109,7 +109,10 @@ export async function GET(req: NextRequest) {
   }
   for (const t of rows.txs) {
     if (!t.accountId || !savingsIds.has(t.accountId)) continue;
-    addYear(t.date.getUTCFullYear(), t.type === "INCOME" ? "d" : "w", t.amount);
+    // Savings-source rule: transactions sourced from a savings-marked account
+    // (both income received into savings and savings-sourced expenses) credit
+    // the account, so both count as savings deposits here.
+    addYear(t.date.getUTCFullYear(), "d", t.amount);
   }
   const currentYear = new Date().getUTCFullYear();
   if (!perYear.has(currentYear)) perYear.set(currentYear, { deposits: 0, withdrawals: 0 });
@@ -142,7 +145,9 @@ export async function GET(req: NextRequest) {
   }
   for (const t of rows.txs) {
     if (!t.accountId || !inMonth(t.date)) continue;
-    bumpAcct(t.accountId, t.type === "INCOME" ? "d" : "w", t.amount);
+    // Savings-source rule: savings-sourced transactions always ADD to savings
+    // (income and savings-sourced expenses both credit the account).
+    bumpAcct(t.accountId, "d", t.amount);
   }
 
   const byAccount = rows.accounts

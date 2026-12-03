@@ -114,13 +114,20 @@ export async function POST(req: NextRequest) {
     // Module 3 accounting: an expense paid from an account debits it. The
     // overdraft rule blocks negative balances unless explicitly enabled.
     // (The pre-save WARNING UI is client-side; this is the hard guarantee.)
+    // SAVINGS-SOURCE RULE: a savings-marked source account is CREDITED by the
+    // expense instead (savings grows), so the debit rule never applies to it.
     let newBalance: number | null = null;
     if (account && type === "EXPENSE") {
       const rows = await loadMovements(auth.user.id);
       const balances = computeBalances(rows);
-      const debitError = validateDebit(account, balances.get(account.id)?.balance ?? 0, amount);
-      if (debitError) return NextResponse.json({ error: debitError }, { status: 400 });
-      newBalance = round2((balances.get(account.id)?.balance ?? 0) - amount);
+      const current = balances.get(account.id)?.balance ?? 0;
+      if (isSavingsAccount(account)) {
+        newBalance = round2(current + amount);
+      } else {
+        const debitError = validateDebit(account, current, amount);
+        if (debitError) return NextResponse.json({ error: debitError }, { status: 400 });
+        newBalance = round2(current - amount);
+      }
     }
 
     // Idempotency: return the existing record if this clientToken was already saved.

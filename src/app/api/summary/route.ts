@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ensureSettings } from "@/lib/seed";
 import { getBudgetStatus } from "@/lib/budget";
+import { isSavingsAccount } from "@/lib/accounts";
 import { addMonths, monthRange, round2, safeDiv } from "@/lib/format";
 import type { MonthStats, SummaryResponse } from "@/lib/types";
 
@@ -40,8 +41,14 @@ export async function GET(req: NextRequest) {
   const settings = await ensureSettings(userId);
   const prevMonth = addMonths(month, -1);
 
-  const [groupedAll, thisMonth, prevMonthStats, todayAgg, todayCount, budget] = await Promise.all([
+  const [groupedAll, groupedByAccount, accountsList, thisMonth, prevMonthStats, todayAgg, todayCount, budget] = await Promise.all([
     db.transaction.groupBy({ by: ["type"], where: { userId }, _sum: { amount: true } }),
+    db.transaction.groupBy({
+      by: ["type", "accountId"],
+      where: { userId, accountId: { not: null } },
+      _sum: { amount: true },
+    }),
+    db.bankAccount.findMany({ where: { userId }, select: { id: true, type: true, purpose: true } }),
     monthStats(userId, month),
     monthStats(userId, prevMonth),
     db.transaction.aggregate({
@@ -57,11 +64,22 @@ export async function GET(req: NextRequest) {
   const totalIncome = round2(groupedAll.find((g) => g.type === "INCOME")?._sum.amount ?? 0);
   const totalExpenses = round2(groupedAll.find((g) => g.type === "EXPENSE")?._sum.amount ?? 0);
 
+  // Savings-source rule (Income): income received directly into a savings-marked
+  // account grows Total Savings but is NOT part of the spendable pool, so it is
+  // excluded from the Available Balance only. Total Income / Total Expenses and
+  // every other figure below are unchanged.
+  const savingsIds = new Set(accountsList.filter(isSavingsAccount).map((a) => a.id));
+  const savingsSourcedIncome = round2(
+    groupedByAccount
+      .filter((g) => g.type === "INCOME" && g.accountId != null && savingsIds.has(g.accountId))
+      .reduce((s, g) => round2(s + (g._sum.amount ?? 0)), 0)
+  );
+
   const body: SummaryResponse = {
     openingBalance: round2(settings.openingBalance),
     totalIncome,
     totalExpenses,
-    availableBalance: round2(settings.openingBalance + totalIncome - totalExpenses),
+    availableBalance: round2(settings.openingBalance + totalIncome - totalExpenses - savingsSourcedIncome),
     thisMonth,
     prevMonth: prevMonthStats,
     today: {

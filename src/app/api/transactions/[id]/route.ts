@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { serializeTransaction } from "@/lib/serialize";
 import { checkBudgetNotifications } from "@/lib/seed";
-import { computeBalances, loadMovements, validateDebit } from "@/lib/accounts";
+import { computeBalances, isSavingsAccount, loadMovements, validateDebit } from "@/lib/accounts";
 import { monthKey, round2 } from "@/lib/format";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,10 +61,12 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     // Overdraft validation for expenses paid from an account — the check
     // excludes this transaction's own current effect (adjust) so editing
     // stays fair. Balances recalculate automatically because they are derived.
+    // SAVINGS-SOURCE RULE: a savings-marked source account is CREDITED by the
+    // expense (savings grows), so the debit rule never applies to it.
     const newAmount = data.amount ?? existing.amount;
     if (newAccountId && newType === "EXPENSE") {
       const account = await db.bankAccount.findFirst({ where: { id: newAccountId, userId: auth.user.id } });
-      if (account && account.status === "ACTIVE") {
+      if (account && account.status === "ACTIVE" && !isSavingsAccount(account)) {
         const rows = await loadMovements(auth.user.id);
         const balances = computeBalances(rows);
         const currentBalance = balances.get(account.id)?.balance ?? 0;
