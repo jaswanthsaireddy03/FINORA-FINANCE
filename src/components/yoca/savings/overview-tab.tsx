@@ -2,7 +2,7 @@
 
 // Savings Overview (Module 1.A): summary cards computed from real records,
 // quick actions, spending insights (Module 7.C) and recent savings entries.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useInsights, useSavingsEntries, useSavingsSummary } from "@/lib/hooks";
 import { DeltaBadge, EmptyState, SectionCard, StatCard, useFin } from "@/components/yoca/shared";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,9 +12,9 @@ import { formatMonth } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { BankAccountInfo, Goal, NetWorthItemInfo, RecurringBillInfo, SavingsEntry, AccountTransferInfo } from "@/lib/types";
 import { useGoals, useNetWorth } from "@/lib/hooks";
-import { RecentSavingsTransactions } from "@/components/yoca/savings/recent-savings-transactions";
+import { TotalSavingsEditDialog } from "@/components/yoca/savings/total-savings-edit-dialog";
 import {
-  AlertTriangle, ArrowDownLeft, ArrowUpRight, Coins, Landmark, Lightbulb, PiggyBank, Plus, Target, TrendingUp, Wallet,
+  AlertTriangle, ArrowDownLeft, ArrowUpRight, Coins, Landmark, Lightbulb, Pencil, PiggyBank, Plus, Target, TrendingUp, Wallet,
 } from "lucide-react";
 
 export interface SavingsActions {
@@ -31,6 +31,7 @@ export interface SavingsActions {
 
 export function OverviewTab({ month, actions, cleared }: { month: string; actions: SavingsActions; cleared?: boolean }) {
   const fin = useFin();
+  const [totalEditOpen, setTotalEditOpen] = useState(false);
   const { data: summary, isLoading } = useSavingsSummary(month);
   const { data: insightsData, isLoading: insightsLoading } = useInsights();
   const { data: recent } = useSavingsEntries({ preset: "thisMonth", sortBy: "date", order: "desc", page: 1, limit: 5 });
@@ -53,6 +54,21 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
           value={fin.money(summary?.totalSavings ?? 0, { compact: true })}
           sub={`across ${summary?.savingsAccountsCount ?? 0} account${(summary?.savingsAccountsCount ?? 0) === 1 ? "" : "s"}`}
           className="lg:col-span-2"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full font-semibold"
+              onClick={() => setTotalEditOpen(true)}
+              aria-label="Edit total savings"
+            >
+              <Pencil size={14} className="mr-1.5 shrink-0" />
+              {/* Half-width card on mobile can't fit the full label — swap to a
+                  short one below sm, keep the explicit label everywhere else. */}
+              <span className="hidden sm:inline">Edit Total Savings</span>
+              <span className="sm:hidden">Edit Total</span>
+            </Button>
+          }
         />
         <StatCard
           title="Added This Month"
@@ -190,9 +206,13 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
         </SectionCard>
       </div>
 
-      {/* ── Recent savings-sourced transactions (Expense/Income with Savings
-          selected as the source — read-only view, newest first) ── */}
-      <RecentSavingsTransactions month={month} cleared={cleared} />
+      {/* ── Edit total savings dialog ── */}
+      <TotalSavingsEditDialog
+        open={totalEditOpen}
+        onOpenChange={setTotalEditOpen}
+        currentTotal={summary?.totalSavings ?? 0}
+        onAddAccount={() => actions.openAccountModal(null)}
+      />
 
       {/* ── Net worth teaser (Module 7.A) ── */}
       {netWorthData && (
