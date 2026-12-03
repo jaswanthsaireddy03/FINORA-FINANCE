@@ -29,6 +29,7 @@ export const qk = {
   transfers: (f: Record<string, string | undefined>) => ["transfers", f] as const,
   savingsSummary: (month: string) => ["savingsSummary", month] as const,
   savingsEntries: (f: SavingsEntryFilters) => ["savingsEntries", f] as const,
+  savingsTransactions: (f: SavingsTxFilters) => ["savingsTransactions", f] as const,
   goalTransactions: (goalId: string) => ["goalTransactions", goalId] as const,
   bills: ["bills"] as const,
   netWorth: ["netWorth"] as const,
@@ -71,6 +72,7 @@ function rangeToParams(r: ReportRangeInput): string {
 
 export function invalidateFinance(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: ["transactions"] });
+  void qc.invalidateQueries({ queryKey: ["savingsTransactions"] });
   void qc.invalidateQueries({ queryKey: ["summary"] });
   void qc.invalidateQueries({ queryKey: ["reports"] });
   void qc.invalidateQueries({ queryKey: ["budget"] });
@@ -633,6 +635,40 @@ export function useDeleteSavingsEntry() {
   return useMutation({
     mutationFn: (id: string) => api<{ id: string }>(`/api/savings/entries/${id}`, { method: "DELETE" }),
     onSuccess: () => invalidateSavings(qc),
+  });
+}
+
+// ---------- savings-sourced transactions (Savings tab section) ----------
+
+/** Filters for the Savings tab's Recent Savings Transactions section — the
+ *  same shape as TxFilters plus an optional savings-account filter. */
+export interface SavingsTxFilters extends TxFilters {
+  accountId?: string;
+}
+
+function savingsTxToParams(f: SavingsTxFilters): string {
+  const p = new URLSearchParams();
+  if (f.search) p.set("search", f.search);
+  if (f.from) p.set("from", f.from);
+  if (f.to) p.set("to", f.to);
+  if (f.accountId) p.set("accountId", f.accountId);
+  p.set("sortBy", f.sortBy ?? "date");
+  p.set("order", f.order ?? "desc");
+  p.set("page", String(f.page ?? 1));
+  p.set("limit", String(f.limit ?? 10));
+  return p.toString();
+}
+
+/** Read-only list of savings-sourced transactions (Expense/Income recorded
+ *  with a savings-marked account as the source). Never mutates records. */
+export function useSavingsTransactions(filters: SavingsTxFilters) {
+  return useQuery({
+    queryKey: qk.savingsTransactions(filters),
+    queryFn: (ctx) => {
+      const f = ctx.queryKey[1] as SavingsTxFilters;
+      return api<TxListResponse>(`/api/savings/transactions?${savingsTxToParams(f)}`);
+    },
+    placeholderData: (prev) => prev,
   });
 }
 

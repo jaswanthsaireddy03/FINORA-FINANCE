@@ -12,6 +12,7 @@ import { formatMonth } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { BankAccountInfo, Goal, NetWorthItemInfo, RecurringBillInfo, SavingsEntry, AccountTransferInfo } from "@/lib/types";
 import { useGoals, useNetWorth } from "@/lib/hooks";
+import { RecentSavingsTransactions } from "@/components/yoca/savings/recent-savings-transactions";
 import {
   AlertTriangle, ArrowDownLeft, ArrowUpRight, Coins, Landmark, Lightbulb, PiggyBank, Plus, Target, TrendingUp, Wallet,
 } from "lucide-react";
@@ -179,6 +180,10 @@ export function OverviewTab({ month, actions }: { month: string; actions: Saving
           )}
         </SectionCard>
       </div>
+
+      {/* ── Recent savings-sourced transactions (Expense/Income with Savings
+          selected as the source — read-only view, newest first) ── */}
+      <RecentSavingsTransactions month={month} />
 
       {/* ── Net worth teaser (Module 7.A) ── */}
       {netWorthData && (
