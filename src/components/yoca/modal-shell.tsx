@@ -39,6 +39,7 @@ export function ModalShell({
   footerExtra,
   formNoValidate = true,
   size = "md",
+  submitVariant = "default",
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -57,6 +58,9 @@ export function ModalShell({
   footerExtra?: ReactNode;
   formNoValidate?: boolean;
   size?: "md" | "lg";
+  /** "default" keeps the teal primary action; "destructive" renders the
+   *  submit button in red for irreversible/dangerous confirmations. */
+  submitVariant?: "default" | "destructive";
 }) {
   const keepVisible = (e: React.FocusEvent<HTMLElement>) => {
     window.setTimeout(() => e.target?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
@@ -106,7 +110,15 @@ export function ModalShell({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
               {cancelLabel}
             </Button>
-            <Button type="submit" disabled={submitDisabled || pending} className="min-w-32 font-semibold">
+            <Button
+              type="submit"
+              disabled={submitDisabled || pending}
+              className={cn(
+                "min-w-32 font-semibold",
+                submitVariant === "destructive" &&
+                  "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/30"
+              )}
+            >
               {pending ? (
                 <><Loader2 size={14} className="mr-1.5 animate-spin" /> {pendingLabel}</>
               ) : (

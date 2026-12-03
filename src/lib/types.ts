@@ -326,6 +326,35 @@ export interface SavingsSummaryResponse {
   byAccount: { id: string; name: string; balance: number; deposits: number; withdrawals: number }[];
 }
 
+// ---------- Clear All Savings Data (Savings tab only) ----------
+
+/** GET /api/savings/clear — preview of exactly what a clear would remove. */
+export interface SavingsClearPreview {
+  /** Savings entries (deposits & withdrawals recorded from the Savings module). */
+  savingsEntries: number;
+  /** Income/expense transactions whose source is a savings-marked account. */
+  savingsSourcedTransactions: number;
+  goals: number;
+  goalTransactions: number;
+  notifications: number;
+  /** Entries + savings-sourced transactions — the "savings transactions" shown in the Savings tab. */
+  savingsTransactions: number;
+  /** Every savings-related record that would be deleted. */
+  totalRecords: number;
+}
+
+/** POST /api/savings/clear — what an executed clear actually deleted. */
+export interface SavingsClearResult {
+  deleted: {
+    savingsEntries: number;
+    savingsSourcedTransactions: number;
+    goals: number;
+    goalTransactions: number;
+    notifications: number;
+  };
+  totalDeleted: number;
+}
+
 export interface RecurringBillInfo {
   id: string;
   name: string;

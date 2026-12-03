@@ -6,9 +6,9 @@ import { api, newClientToken, queueOfflineTransaction, ApiError, QueuedOfflineEr
 import type {
   AccountDetailResponse, AccountTransferInfo, AccountsResponse, AppNotification, BudgetResponse, BudgetHistoryItem,
   CalendarResponse, Category, Goal, GoalTransaction, MonthlySummaryResponse, NetWorthItemInfo, NetWorthResponse,
-  Recurring, RecurringBillInfo, ReportsResponse, ReportRangeKey, SavingsEntry, SavingsEntryFilters,
-  SavingsEntryListResponse, SavingsSummaryResponse, SpendingInsight, SummaryResponse, Transaction, TxFilters,
-  TxListResponse, TxType, User, UserSettings, Frequency, CategoryBudgetInfo, AccountType, AccountPurpose, AccountStatus,
+  Recurring, RecurringBillInfo, ReportsResponse, ReportRangeKey, SavingsClearPreview, SavingsClearResult, SavingsEntry,
+  SavingsEntryFilters, SavingsEntryListResponse, SavingsSummaryResponse, SpendingInsight, SummaryResponse, Transaction,
+  TxFilters, TxListResponse, TxType, User, UserSettings, Frequency, CategoryBudgetInfo, AccountType, AccountPurpose, AccountStatus,
 } from "@/lib/types";
 
 export const qk = {
@@ -30,6 +30,7 @@ export const qk = {
   savingsSummary: (month: string) => ["savingsSummary", month] as const,
   savingsEntries: (f: SavingsEntryFilters) => ["savingsEntries", f] as const,
   savingsTransactions: (f: SavingsTxFilters) => ["savingsTransactions", f] as const,
+  savingsClearPreview: ["savingsClearPreview"] as const,
   goalTransactions: (goalId: string) => ["goalTransactions", goalId] as const,
   bills: ["bills"] as const,
   netWorth: ["netWorth"] as const,
@@ -669,6 +670,39 @@ export function useSavingsTransactions(filters: SavingsTxFilters) {
       return api<TxListResponse>(`/api/savings/transactions?${savingsTxToParams(f)}`);
     },
     placeholderData: (prev) => prev,
+  });
+}
+
+// ---------- clear all savings data (Savings tab only) ----------
+
+/** Preview of exactly what Clear All Savings Data would delete (counts only).
+ *  Fetched live while the confirmation dialog is open. */
+export function useSavingsClearPreview(open: boolean) {
+  return useQuery({
+    queryKey: qk.savingsClearPreview,
+    queryFn: () => api<SavingsClearPreview>("/api/savings/clear"),
+    enabled: open,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Atomically deletes every savings-related record of the signed-in user
+ *  (savings entries, savings-sourced transactions, goals + history, savings
+ *  notifications). On success every finance query is invalidated so the
+ *  Savings tab, balances and analytics refresh immediately. */
+export function useClearSavingsData() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api<SavingsClearResult>("/api/savings/clear", {
+        method: "POST",
+        body: JSON.stringify({ confirm: "CLEAR SAVINGS" }),
+      }),
+    onSuccess: () => {
+      invalidateSavings(qc);
+      void qc.invalidateQueries({ queryKey: qk.savingsClearPreview });
+    },
   });
 }
 

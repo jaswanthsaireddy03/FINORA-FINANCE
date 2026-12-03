@@ -37,7 +37,7 @@ function monthBounds(month: string): { from: string; to: string } {
   return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, "0")}` };
 }
 
-export function RecentSavingsTransactions({ month }: { month: string }) {
+export function RecentSavingsTransactions({ month, cleared }: { month: string; cleared?: boolean }) {
   const fin = useFin();
 
   // ---- filter state (mirrors the ledger's live-filter pattern) ----
@@ -177,9 +177,11 @@ export function RecentSavingsTransactions({ month }: { month: string }) {
           onView={setViewTx}
           emptyTitle="No savings transactions found."
           emptyDescription={
-            hasFilters
-              ? "Try adjusting the search, dates or account filter."
-              : "Transactions recorded with a savings account selected as their source — expense or income — will appear here."
+            cleared
+              ? "Start adding your savings."
+              : hasFilters
+                ? "Try adjusting the search, dates or account filter."
+                : "Transactions recorded with a savings account selected as their source — expense or income — will appear here."
           }
         />
       </div>

@@ -18,6 +18,7 @@ import { ArrowDownLeft, ArrowUpRight, CalendarRange, Coins, Download, Pencil, Pl
 import { useDeleteSavingsEntry } from "@/lib/hooks";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/yoca/shared";
+import { ClearSavingsDataSection } from "@/components/yoca/savings/clear-savings-dialog";
 
 const PRESETS: { value: NonNullable<SavingsEntryFilters["preset"]>; label: string }[] = [
   { value: "today", label: "Today" },
@@ -29,7 +30,7 @@ const PRESETS: { value: NonNullable<SavingsEntryFilters["preset"]>; label: strin
   { value: "custom", label: "Custom" },
 ];
 
-export function HistoryTab({ actions }: { actions: SavingsActions }) {
+export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsActions; cleared?: boolean; onCleared?: () => void }) {
   const fin = useFin();
   const [filters, setFilters] = useState<SavingsEntryFilters>({ preset: "thisMonth", sortBy: "date", order: "desc", page: 1, limit: 10, search: "", type: "ALL", accountId: "" });
   const [searchInput, setSearchInput] = useState("");
@@ -195,12 +196,21 @@ export function HistoryTab({ actions }: { actions: SavingsActions }) {
           {isLoading ? (
             <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
           ) : entries.length === 0 ? (
-            <EmptyState
-              icon={Coins}
-              title="No savings entries found"
-              description="Try a wider date range, or record your first savings deposit."
-              action={<Button size="sm" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>}
-            />
+            cleared ? (
+              <EmptyState
+                icon={Coins}
+                title="No savings transactions found"
+                description="Start adding your savings."
+                action={<Button size="sm" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>}
+              />
+            ) : (
+              <EmptyState
+                icon={Coins}
+                title="No savings entries found"
+                description="Try a wider date range, or record your first savings deposit."
+                action={<Button size="sm" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>}
+              />
+            )
           ) : (
             <>
               {/* Desktop table */}
@@ -311,6 +321,9 @@ export function HistoryTab({ actions }: { actions: SavingsActions }) {
         onConfirm={() => void confirmDelete()}
         loading={deleteEntry.isPending}
       />
+
+      {/* ── Danger zone (Clear All Savings Data — Savings tab only) ── */}
+      <ClearSavingsDataSection onCleared={onCleared} />
     </div>
   );
 }

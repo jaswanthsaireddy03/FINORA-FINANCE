@@ -29,7 +29,7 @@ export interface SavingsActions {
   setTab: (t: string) => void;
 }
 
-export function OverviewTab({ month, actions }: { month: string; actions: SavingsActions }) {
+export function OverviewTab({ month, actions, cleared }: { month: string; actions: SavingsActions; cleared?: boolean }) {
   const fin = useFin();
   const { data: summary, isLoading } = useSavingsSummary(month);
   const { data: insightsData, isLoading: insightsLoading } = useInsights();
@@ -109,12 +109,21 @@ export function OverviewTab({ month, actions }: { month: string; actions: Saving
           actions={<Button size="sm" variant="outline" onClick={() => actions.setTab("history")}>View All</Button>}
         >
           {entries.length === 0 ? (
-            <EmptyState
-              icon={PiggyBank}
-              title="No savings yet this month"
-              description="Record your first deposit — money from any tracked account counts as an internal transfer."
-              action={<Button size="sm" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>}
-            />
+            cleared ? (
+              <EmptyState
+                icon={PiggyBank}
+                title="No savings transactions found"
+                description="Start adding your savings."
+                action={<Button size="sm" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>}
+              />
+            ) : (
+              <EmptyState
+                icon={PiggyBank}
+                title="No savings yet this month"
+                description="Record your first deposit — money from any tracked account counts as an internal transfer."
+                action={<Button size="sm" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>}
+              />
+            )
           ) : (
             <div className="divide-y divide-border/60">
               {entries.map((e) => (
@@ -183,7 +192,7 @@ export function OverviewTab({ month, actions }: { month: string; actions: Saving
 
       {/* ── Recent savings-sourced transactions (Expense/Income with Savings
           selected as the source — read-only view, newest first) ── */}
-      <RecentSavingsTransactions month={month} />
+      <RecentSavingsTransactions month={month} cleared={cleared} />
 
       {/* ── Net worth teaser (Module 7.A) ── */}
       {netWorthData && (

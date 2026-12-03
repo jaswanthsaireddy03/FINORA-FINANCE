@@ -45,6 +45,9 @@ export function SavingsView() {
   const fin = useFin();
   const [tab, setTab] = useState<string>("overview");
   const [month, setMonth] = useState(localMonthKey());
+  // Set after a successful Clear All Savings Data — switches the Savings tab's
+  // empty states to the "start adding your savings" copy for this session.
+  const [savingsCleared, setSavingsCleared] = useState(false);
 
   // ── modal state (shared across tabs) ──
   const [accountModal, setAccountModal] = useState<{ open: boolean; edit: BankAccountInfo | null }>({ open: false, edit: null });
@@ -113,13 +116,13 @@ export function SavingsView() {
         </div>
 
         <TabsContent value="overview" className="mt-4">
-          <OverviewTab month={month} actions={actions} />
+          <OverviewTab month={month} actions={actions} cleared={savingsCleared} />
         </TabsContent>
         <TabsContent value="accounts" className="mt-4">
           <AccountsTab actions={actions} />
         </TabsContent>
         <TabsContent value="history" className="mt-4">
-          <HistoryTab actions={actions} />
+          <HistoryTab actions={actions} cleared={savingsCleared} onCleared={() => setSavingsCleared(true)} />
         </TabsContent>
         <TabsContent value="analytics" className="mt-4">
           <AnalyticsTab month={month} actions={actions} />
