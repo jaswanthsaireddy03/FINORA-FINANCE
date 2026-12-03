@@ -158,7 +158,9 @@ export function SectionCard({
   title, description, actions, children, className, contentClassName, icon: Icon,
 }: {
   title: string;
-  description?: string;
+  /** Accepts a node so sections can ship a compact mobile subtitle next to the
+   * desktop string (both render inside the same <p>; sm+ output unchanged). */
+  description?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
