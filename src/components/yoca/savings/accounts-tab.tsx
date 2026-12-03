@@ -3,7 +3,7 @@
 // Bank Accounts tab (Module 2): combined balance, account cards with
 // derived balances/credits/debits, transfer history and quick actions.
 import { useMemo, useState } from "react";
-import { useAccounts, useTransfers, useSaveAccount } from "@/lib/hooks";
+import { useAccounts, useTransfers, useSaveAccount, useDeleteAccount } from "@/lib/hooks";
 import { toast } from "sonner";
 import { ConfirmDialog, EmptyState, SectionCard, useFin } from "@/components/yoca/shared";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ACCOUNT_TYPE_LABELS, ACCOUNT_PURPOSE_LABELS } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { AccountTransferInfo } from "@/lib/types";
-import { ArrowRight, Eye, Landmark, Pencil, PiggyBank, Plus, Wallet } from "lucide-react";
+import type { AccountTransferInfo, BankAccountInfo } from "@/lib/types";
+import { ArrowRight, Eye, Landmark, Pencil, PiggyBank, Plus, Trash2, Wallet } from "lucide-react";
 import type { SavingsActions } from "@/components/yoca/savings/overview-tab";
 
 const TYPE_ICONS: Record<string, typeof Landmark> = {
@@ -29,7 +29,9 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
   const { data, isLoading } = useAccounts();
   const { data: transfersData, isLoading: transfersLoading } = useTransfers({});
   const saveAccount = useSaveAccount();
+  const deleteAccount = useDeleteAccount();
   const [deactivateTarget, setDeactivateTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BankAccountInfo | null>(null);
 
   const accounts = useMemo(() => data?.accounts ?? [], [data]);
   const transfers = useMemo(() => (transfersData?.transfers ?? []).filter((t) => t.status === "COMPLETED").slice(0, 6), [transfersData]);
@@ -53,6 +55,43 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
       toast.success(active ? `"${account.name}" reactivated.` : `"${account.name}" deactivated — history is preserved.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not update the account.");
+    }
+  };
+
+  // Direct delete from the card. Accounts with linked records are protected by
+  // the API (history is never destroyed) — those fall back to deactivation,
+  // exactly like the delete flow inside the account modal.
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const t = deleteTarget;
+    try {
+      await deleteAccount.mutateAsync({ id: t.id });
+      toast.success(`Account "${t.name}" deleted — it had no linked records.`);
+      setDeleteTarget(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.includes("deactivate") || msg.toLowerCase().includes("history")) {
+        try {
+          await saveAccount.mutateAsync({
+            id: t.id,
+            name: t.name,
+            bankName: t.bankName,
+            type: t.type,
+            last4: t.last4,
+            openingBalance: t.openingBalance,
+            purpose: t.purpose,
+            minBalance: t.minBalance,
+            allowOverdraft: t.allowOverdraft,
+            status: "INACTIVE",
+          });
+          toast.info(`"${t.name}" has financial history, so it was deactivated instead — history stays intact.`);
+          setDeleteTarget(null);
+        } catch {
+          toast.error("Could not remove the account. Please try again.");
+        }
+      } else {
+        toast.error(msg || "Could not delete the account.");
+      }
     }
   };
 
@@ -139,7 +178,10 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
                   </p>
                 )}
 
-                <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3" style={{ marginTop: "auto" }}>
+                {/* 2×2 button grid at every size: four actions never fit one row
+                    * inside these cards, so equal-width cells look deliberate on
+                    * both mobile and desktop instead of an uneven 3+1 wrap. */}
+                <div className="mt-auto grid grid-cols-2 gap-1.5 border-t border-border/60 pt-3" style={{ marginTop: "auto" }}>
                   <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => actions.openAccountDetail(a)}>
                     <Eye size={13} className="mr-1" /> Details
                   </Button>
@@ -153,6 +195,15 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
                     onClick={() => (a.status === "ACTIVE" ? setDeactivateTarget({ id: a.id, name: a.name }) : void toggleStatus(a.id, true))}
                   >
                     {a.status === "ACTIVE" ? "Deactivate" : "Reactivate"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                    onClick={() => setDeleteTarget(a)}
+                    aria-label={`Delete ${a.name}`}
+                  >
+                    <Trash2 size={13} className="mr-1" /> Delete
                   </Button>
                 </div>
               </div>
@@ -191,11 +242,22 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
         title={`Deactivate "${deactivateTarget?.name}"?`}
         description="The account and its history are kept for audit, but it's excluded from new records. Reactivate anytime."
         confirmLabel="Deactivate"
+        destructive={false}
         onConfirm={() => {
           if (deactivateTarget) void toggleStatus(deactivateTarget.id, false);
           setDeactivateTarget(null);
         }}
         loading={saveAccount.isPending}
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title={`Delete "${deleteTarget?.name}"?`}
+        description="Accounts with existing records are deactivated instead of deleted, so financial history is never destroyed."
+        confirmLabel="Delete Account"
+        onConfirm={() => void handleDelete()}
+        loading={deleteAccount.isPending || saveAccount.isPending}
       />
     </div>
   );
