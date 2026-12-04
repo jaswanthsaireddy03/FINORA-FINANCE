@@ -3,13 +3,13 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ensureSettings } from "@/lib/seed";
 import { getBudgetStatus } from "@/lib/budget";
-import { isSavingsAccount } from "@/lib/accounts";
+import { computeSavingsFlows, isSavingsAccount, loadMovements, type MovementRows } from "@/lib/accounts";
 import { addMonths, monthRange, round2, safeDiv } from "@/lib/format";
 import type { MonthStats, SummaryResponse } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-async function monthStats(userId: string, month: string): Promise<MonthStats> {
+async function monthStats(userId: string, month: string, rows: MovementRows): Promise<MonthStats> {
   const { from, to } = monthRange(month);
   const [grouped, count] = await Promise.all([
     db.transaction.groupBy({
@@ -22,7 +22,21 @@ async function monthStats(userId: string, month: string): Promise<MonthStats> {
   const income = round2(grouped.find((g) => g.type === "INCOME")?._sum.amount ?? 0);
   const expenses = round2(grouped.find((g) => g.type === "EXPENSE")?._sum.amount ?? 0);
   const savings = round2(income - expenses);
-  return { income, expenses, savings, savingsRate: round2(safeDiv(savings, income) * 100), transactions: count };
+  // "This Month's Savings" dashboard card = total money ADDED to savings
+  // accounts during the month (deposits, transfers in, savings-sourced
+  // credits) — the exact same classification the Savings module uses for
+  // "Added This Month". It is never the savings balance, so `savingsAdded` and
+  // `savings` (income − expenses, which drives the savings rate) are
+  // deliberately separate figures.
+  const savingsAdded = computeSavingsFlows(rows, from, to).inflow;
+  return {
+    income,
+    expenses,
+    savings,
+    savingsAdded,
+    savingsRate: round2(safeDiv(savings, income) * 100),
+    transactions: count,
+  };
 }
 
 // GET /api/summary?month=YYYY-MM&today=YYYY-MM-DD
@@ -41,6 +55,10 @@ export async function GET(req: NextRequest) {
   const settings = await ensureSettings(userId);
   const prevMonth = addMonths(month, -1);
 
+  // One movement snapshot reused for both months' savings-inflow figures
+  // (existing savings classification from lib/accounts.ts).
+  const rows = await loadMovements(userId);
+
   const [groupedAll, groupedByAccount, accountsList, thisMonth, prevMonthStats, todayAgg, todayCount, budget] = await Promise.all([
     db.transaction.groupBy({ by: ["type"], where: { userId }, _sum: { amount: true } }),
     db.transaction.groupBy({
@@ -49,8 +67,8 @@ export async function GET(req: NextRequest) {
       _sum: { amount: true },
     }),
     db.bankAccount.findMany({ where: { userId }, select: { id: true, type: true, purpose: true } }),
-    monthStats(userId, month),
-    monthStats(userId, prevMonth),
+    monthStats(userId, month, rows),
+    monthStats(userId, prevMonth, rows),
     db.transaction.aggregate({
       where: { userId, type: "EXPENSE", date: { gte: new Date(`${today}T00:00:00.000Z`), lte: new Date(`${today}T23:59:59.999Z`) } },
       _sum: { amount: true },

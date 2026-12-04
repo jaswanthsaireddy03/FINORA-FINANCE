@@ -70,13 +70,13 @@ export function DashboardView() {
           icon={PiggyBank}
           accent="amber"
           loading={isLoading}
-          value={summary ? fin.money(summary.thisMonth.savings) : "—"}
+          value={summary ? fin.money(summary.thisMonth.savingsAdded) : "—"}
           sub={summary ? (
             summary.thisMonth.income > 0
               ? <>Savings rate: {summary.thisMonth.savingsRate.toFixed(1)}%</>
               : <>Add income to compute your savings rate</>
           ) : undefined}
-          badge={summary ? <DeltaBadge current={summary.thisMonth.savings} previous={summary.prevMonth.savings} /> : undefined}
+          badge={summary ? <DeltaBadge current={summary.thisMonth.savingsAdded} previous={summary.prevMonth.savingsAdded} /> : undefined}
         />
       </div>
 

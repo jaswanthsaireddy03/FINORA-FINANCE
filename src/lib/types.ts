@@ -75,6 +75,11 @@ export interface MonthStats {
   income: number;
   expenses: number;
   savings: number;
+  /** Total money ADDED to savings accounts during the month — savings inflow
+   *  (deposits, transfers in, savings-sourced credits) per the existing
+   *  savings classification. Powers the dashboard's "This Month's Savings"
+   *  card. Never a balance. */
+  savingsAdded: number;
   savingsRate: number;
   transactions: number;
 }
