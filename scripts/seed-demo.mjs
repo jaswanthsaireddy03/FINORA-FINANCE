@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * YOCA — Admin demo-data seeder (repeatable, isolated, consistency-checked)
+ * FINORA — Admin demo-data seeder (repeatable, isolated, consistency-checked)
  * =====================================================================
  *
  * WHAT IT DOES
@@ -568,7 +568,7 @@ async function main() {
   writeState({ originalOpeningBalance: originalOpening, seededAt: new Date().toISOString(), window: `${monthKey(MONTHS[0])} → ${TODAY.toISOString().slice(0, 10)}` });
 
   // ---- report ----
-  console.log("\n================ YOCA DEMO SEED — ADMIN ONLY ================");
+  console.log("\n================ FINORA DEMO SEED — ADMIN ONLY ================");
   console.log(`Admin:            ${ADMIN_EMAIL} (${uid})`);
   console.log(`Window:           ${monthKey(MONTHS[0])}-01 → ${TODAY.toISOString().slice(0, 10)} (dynamic)`);
   console.log(`Inserted:         ${ACCOUNTS.length} accounts · ${txs.length} transactions · ${savTxs.length} savings entries`);

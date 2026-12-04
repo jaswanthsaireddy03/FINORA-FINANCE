@@ -1,5 +1,5 @@
-import { YocaApp } from "@/components/yoca/yoca-app";
+import { FinoraApp } from "@/components/finora/finora-app";
 
 export default function Page() {
-  return <YocaApp />;
+  return <FinoraApp />;
 }

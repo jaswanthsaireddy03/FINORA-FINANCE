@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { Providers } from "@/components/yoca/providers";
+import { Providers } from "@/components/finora/providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -14,10 +14,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "YOCA – Your Money. Your Control.",
+  title: "FINORA – Finance Made Smarter.",
   description:
-    "YOCA is a premium personal finance management platform. Track income, expenses, budgets, savings goals and analytics — all in one elegant dashboard.",
-  applicationName: "YOCA",
+    "FINORA is a premium personal finance management platform. Track income, expenses, budgets, savings goals and analytics — all in one intelligent dashboard.",
+  applicationName: "FINORA",
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/icons/icon-192.png" }],
   },
-  keywords: ["finance", "budget", "expenses", "income", "savings", "YOCA"],
+  keywords: ["finance", "budget", "expenses", "income", "savings", "FINORA"],
 };
 
 export const viewport: Viewport = {
@@ -38,7 +38,7 @@ export const viewport: Viewport = {
   // on notched phones, which the mobile bottom navigation depends on.
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#0e1526",
+  themeColor: "#07131D",
 };
 
 export default function RootLayout({

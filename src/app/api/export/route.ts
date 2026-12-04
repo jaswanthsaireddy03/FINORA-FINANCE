@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
   });
 
   const csv = [header, ...lines].join("\n");
-  const filename = `yoca-transactions-${(month || dateKey(new Date())).replace(/-/g, "")}.csv`;
+  const filename = `finora-transactions-${(month || dateKey(new Date())).replace(/-/g, "")}.csv`;
 
   return new NextResponse(csv, {
     headers: {

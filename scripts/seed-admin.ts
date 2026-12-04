@@ -1,5 +1,5 @@
 /**
- * Creates (or repairs) the default YOCA admin account — idempotent.
+ * Creates (or repairs) the default FINORA admin account — idempotent.
  *
  *   bun run db:seed-admin              → create if missing, ensure ADMIN role
  *   bun run db:seed-admin -- --reset   → also reset the password to the default
@@ -20,7 +20,7 @@ import { DEFAULT_CATEGORIES } from "../src/lib/constants";
 const prisma = new PrismaClient();
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL ?? "admin@yoca.app").toLowerCase().trim();
-const ADMIN_NAME = process.env.ADMIN_NAME ?? "YOCA Admin";
+const ADMIN_NAME = process.env.ADMIN_NAME ?? "FINORA Admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "Admin@123";
 const RESET_PASSWORD = process.argv.includes("--reset");
 

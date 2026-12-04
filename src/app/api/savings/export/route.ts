@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
   );
 
   const csv = [header, ...lines].join("\n");
-  const filename = `yoca-savings-${(sp.get("month") || dateKey(new Date())).replace(/-/g, "")}.csv`;
+  const filename = `finora-savings-${(sp.get("month") || dateKey(new Date())).replace(/-/g, "")}.csv`;
 
   return new NextResponse(csv, {
     headers: {

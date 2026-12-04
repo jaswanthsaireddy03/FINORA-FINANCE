@@ -46,7 +46,7 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* ---------- YOCA DARK (default identity: dark navy + cyan/teal) ---------- */
+/* ---------- FINORA DARK (default identity: deep navy + cyan/teal) ---------- */
 :root {
   --radius: 0.75rem;
   --background: oklch(0.165 0.02 252);
@@ -122,7 +122,7 @@
   --sidebar-ring: oklch(0.75 0.12 192);
 }
 
-/* ---------- YOCA LIGHT ---------- */
+/* ---------- FINORA LIGHT ---------- */
 .light {
   --background: oklch(0.972 0.005 230);
   --foreground: oklch(0.22 0.03 250);
@@ -198,40 +198,40 @@
   background: oklch(0.6 0.06 210 / 60%);
 }
 
-/* ---------- YOCA utilities ---------- */
-.yoca-gradient-text {
+/* ---------- FINORA utilities ---------- */
+.finora-gradient-text {
   background: linear-gradient(120deg, oklch(0.79 0.125 192), oklch(0.77 0.15 162));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-.yoca-card-glow {
+.finora-card-glow {
   box-shadow:
     0 0 0 1px oklch(1 0 0 / 4%) inset,
     0 12px 32px -16px oklch(0 0 0 / 55%);
 }
 
-.yoca-hero-bg {
+.finora-hero-bg {
   background:
     radial-gradient(ellipse 60% 45% at 18% 12%, oklch(0.35 0.08 200 / 55%), transparent 70%),
     radial-gradient(ellipse 50% 40% at 85% 85%, oklch(0.35 0.07 170 / 40%), transparent 70%),
     oklch(0.13 0.02 254);
 }
 
-.yoca-grid-pattern {
+.finora-grid-pattern {
   background-image:
     linear-gradient(oklch(1 0 0 / 3.5%) 1px, transparent 1px),
     linear-gradient(90deg, oklch(1 0 0 / 3.5%) 1px, transparent 1px);
   background-size: 36px 36px;
 }
 
-.yoca-input-base {
+.finora-input-base {
   @apply w-full rounded-lg border border-input bg-background/60 px-3.5 py-2.5 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground/70 focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 /* Amount / numeric font feature */
-.yoca-numeric {
+.finora-numeric {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -257,7 +257,7 @@ html.light input[type="date"]::-webkit-calendar-picker-indicator {
   fill: oklch(1 0 0 / 4%);
 }
 
-@keyframes yoca-fade-up {
+@keyframes finora-fade-up {
   from {
     opacity: 0;
     transform: translateY(10px);
@@ -267,11 +267,11 @@ html.light input[type="date"]::-webkit-calendar-picker-indicator {
     transform: translateY(0);
   }
 }
-.yoca-fade-up {
-  animation: yoca-fade-up 0.45s cubic-bezier(0.21, 0.47, 0.32, 0.98) both;
+.finora-fade-up {
+  animation: finora-fade-up 0.45s cubic-bezier(0.21, 0.47, 0.32, 0.98) both;
 }
 
-@keyframes yoca-pulse-ring {
+@keyframes finora-pulse-ring {
   0% {
     box-shadow: 0 0 0 0 oklch(0.79 0.125 192 / 45%);
   }
@@ -282,8 +282,8 @@ html.light input[type="date"]::-webkit-calendar-picker-indicator {
     box-shadow: 0 0 0 0 oklch(0.79 0.125 192 / 0%);
   }
 }
-.yoca-pulse {
-  animation: yoca-pulse-ring 2.4s ease-out infinite;
+.finora-pulse {
+  animation: finora-pulse-ring 2.4s ease-out infinite;
 }
 
 /* ---------- Mobile app shell (<768px) ----------
@@ -326,14 +326,14 @@ html.light input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 /* Horizontal snap scroller for chip/pill rows on phones. */
-.yoca-hscroll {
+.finora-hscroll {
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
 }
-.yoca-hscroll > * {
+.finora-hscroll > * {
   scroll-snap-align: start;
   flex-shrink: 0;
 }

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * YOCA PWA icon generator (one-shot script — NOT a server).
+ * FINORA PWA icon generator (one-shot script — NOT a server).
  *
- * Renders the YOCA atom mark (adapted from src/components/yoca/logo.tsx) into
- * the PNG assets referenced by public/manifest.json:
+ * Renders the FINORA coin-orbit mark (adapted from
+ * src/components/finora/logo.tsx) into the PNG assets referenced by
+ * public/manifest.json:
  *
  *   public/icons/icon-192.png           192x192, "any" purpose, rounded-square bg
  *   public/icons/icon-512.png           512x512, "any" purpose, rounded-square bg
@@ -18,31 +19,31 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
-const BG = "#0e1526";
+const BG = "#07131D";
 const OUT_DIR = path.join(process.cwd(), "public", "icons");
 
 /**
- * The atom mark in a 48x48 coordinate space, centered at (24, 24).
- * Two rotated orbit ellipses + core coin + rupee-style currency spark +
- * two orbit particles, stroked with the cyan->teal brand gradient.
+ * The FINORA mark in a 48x48 coordinate space, centered at (24, 24).
+ * A tilted orbit ellipse + solid gradient coin core + white rising trend
+ * line + growth dot, using the cyan->teal brand gradient.
  */
-const ATOM = `
+const MARK = `
     <defs>
-      <linearGradient id="yoca-grad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#22d3ee" />
-        <stop offset="1" stop-color="#2dd4bf" />
+      <linearGradient id="finora-grad" x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#42D6C6" />
+        <stop offset="1" stop-color="#20C7B7" />
       </linearGradient>
     </defs>
-    <!-- outer orbits -->
-    <ellipse cx="24" cy="24" rx="20" ry="8.5" stroke="url(#yoca-grad)" stroke-width="2.4" fill="none" transform="rotate(-30 24 24)" opacity="0.85" />
-    <ellipse cx="24" cy="24" rx="20" ry="8.5" stroke="url(#yoca-grad)" stroke-width="2.4" fill="none" transform="rotate(30 24 24)" opacity="0.85" />
-    <!-- core coin -->
-    <circle cx="24" cy="24" r="9.5" fill="${BG}" stroke="url(#yoca-grad)" stroke-width="2.4" />
-    <!-- currency spark -->
-    <path d="M24 17.5v13M20.6 20.5c0-1.6 1.5-2.7 3.4-2.7s3.4 1 3.4 2.8c0 2.2-6.8 2-6.8 4.6 0 1.8 1.6 2.8 3.4 2.8s3.3-1 3.4-2.6" stroke="url(#yoca-grad)" stroke-width="1.8" stroke-linecap="round" fill="none" />
-    <!-- orbit particles -->
-    <circle cx="41.2" cy="14.2" r="2.6" fill="#2dd4bf" />
-    <circle cx="6.8" cy="33.8" r="2.6" fill="#22d3ee" />`;
+    <!-- tilted orbit ring -->
+    <ellipse cx="24" cy="24" rx="19.5" ry="7.4" stroke="url(#finora-grad)" stroke-width="2.2" fill="none" transform="rotate(-32 24 24)" opacity="0.85" />
+    <!-- coin core -->
+    <circle cx="24" cy="24" r="10.5" fill="url(#finora-grad)" />
+    <!-- rising trend line -->
+    <path d="M17.6 27.4 L21.2 23.8 L23.6 26.2 L28.9 20.9" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <!-- trend arrowhead -->
+    <path d="M28.9 20.9 l-2.7 0.3 M28.9 20.9 l-0.3 2.7" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <!-- growth dot riding the orbit -->
+    <circle cx="40.5" cy="13.7" r="2.3" fill="#42D6C6" />`;
 
 /**
  * Compose a full icon SVG.
@@ -60,7 +61,7 @@ function buildSvg(size, markFrac, maskable) {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
   ${background}
-  <g transform="translate(${center} ${center}) scale(${scale}) translate(-24 -24)">${ATOM}
+  <g transform="translate(${center} ${center}) scale(${scale}) translate(-24 -24)">${MARK}
   </g>
 </svg>`;
 }
@@ -101,5 +102,5 @@ if (failed) {
   console.error("Icon generation incomplete.");
   process.exitCode = 1;
 } else {
-  console.log("All YOCA PWA icons generated successfully.");
+  console.log("All FINORA PWA icons generated successfully.");
 }

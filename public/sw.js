@@ -1,4 +1,4 @@
-/* YOCA service worker — dev-safe shell caching + offline fallback.
+/* FINORA service worker — dev-safe shell caching + offline fallback.
  *
  * Strategy overview:
  *   - /api/*            -> network-only (never cached; the app has an offline outbox)
@@ -15,7 +15,7 @@
  * failure inside the SW degrades to the browser's default behavior.
  */
 
-const VERSION = "yoca-v2";
+const VERSION = "finora-v1";
 const CACHE = `${VERSION}-shell`;
 
 const PRECACHE_URLS = [
@@ -37,7 +37,7 @@ self.addEventListener("install", (event) => {
         await cache.addAll(PRECACHE_URLS);
       } catch (error) {
         // Precaching is best-effort; the app still works online without it.
-        console.warn("[yoca-sw] precache failed:", error);
+        console.warn("[finora-sw] precache failed:", error);
       }
       await self.skipWaiting();
     })()
@@ -57,7 +57,7 @@ self.addEventListener("activate", (event) => {
             .map((key) => caches.delete(key).catch(() => false))
         );
       } catch (error) {
-        console.warn("[yoca-sw] cache cleanup failed:", error);
+        console.warn("[finora-sw] cache cleanup failed:", error);
       }
       await self.clients.claim();
     })()
@@ -99,7 +99,7 @@ async function cacheFirst(request) {
       await cache.put(request, response.clone());
     } catch (error) {
       // Quota or opaque-response issues must not break the response.
-      console.warn("[yoca-sw] cache put failed:", error);
+      console.warn("[finora-sw] cache put failed:", error);
     }
   }
   return response;
@@ -115,7 +115,7 @@ async function freshFirst(request) {
       try {
         await cache.put(request, response.clone());
       } catch (error) {
-        console.warn("[yoca-sw] cache put failed:", error);
+        console.warn("[finora-sw] cache put failed:", error);
       }
     }
     return response;
@@ -135,7 +135,7 @@ async function handleNavigation(request) {
   } catch (error) {
     const cached = await caches.match(OFFLINE_URL);
     if (cached) return cached;
-    return new Response("YOCA is offline", {
+    return new Response("FINORA is offline", {
       status: 503,
       statusText: "Offline",
       headers: { "Content-Type": "text/plain; charset=utf-8" },

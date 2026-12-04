@@ -1,4 +1,4 @@
-// Data layer: TanStack Query hooks for every YOCA module.
+// Data layer: TanStack Query hooks for every FINORA module.
 // Mutations invalidate all finance-affected queries so dashboards, budgets,
 // reports and notifications stay in sync automatically.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

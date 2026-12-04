@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0e1526" />
+  <meta name="theme-color" content="#07131D" />
   <meta name="robots" content="noindex" />
-  <title>YOCA — Offline</title>
+  <title>FINORA — Offline</title>
   <style>
     *,
     *::before,
@@ -29,7 +29,7 @@
       justify-content: center;
       gap: 28px;
       padding: 32px 20px 28px;
-      background-color: #0e1526;
+      background-color: #07131D;
       background-image:
         radial-gradient(900px 480px at 50% -10%, rgba(34, 211, 238, 0.08), transparent 60%),
         radial-gradient(700px 420px at 85% 110%, rgba(45, 212, 191, 0.06), transparent 60%);
@@ -88,11 +88,11 @@
       font-weight: 700;
       letter-spacing: 0.14em;
       line-height: 1;
-      background: linear-gradient(92deg, #22d3ee, #2dd4bf);
+      background: linear-gradient(92deg, #42D6C6, #20C7B7);
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
-      color: #22d3ee; /* fallback when background-clip is unsupported */
+      color: #42D6C6; /* fallback when background-clip is unsupported */
     }
 
     .card .wifi-icon {
@@ -141,7 +141,7 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #2dd4bf;
+      background: #20C7B7;
       animation: pulse 1.8s ease-in-out infinite;
     }
 
@@ -184,30 +184,29 @@
   </style>
 </head>
 <body>
-  <!-- subtle atom / orbit decoration -->
+  <!-- subtle FINORA coin-orbit decoration -->
   <svg class="orbit-deco" viewBox="0 0 48 48" fill="none" aria-hidden="true" focusable="false">
     <defs>
-      <linearGradient id="deco-grad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#22d3ee" />
-        <stop offset="1" stop-color="#2dd4bf" />
+      <linearGradient id="deco-grad" x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#42D6C6" />
+        <stop offset="1" stop-color="#20C7B7" />
       </linearGradient>
     </defs>
-    <ellipse cx="24" cy="24" rx="20" ry="8.5" stroke="url(#deco-grad)" stroke-width="0.9" transform="rotate(-30 24 24)" />
-    <ellipse cx="24" cy="24" rx="20" ry="8.5" stroke="url(#deco-grad)" stroke-width="0.9" transform="rotate(30 24 24)" />
-    <circle cx="24" cy="24" r="9.5" stroke="url(#deco-grad)" stroke-width="0.9" />
-    <circle cx="41.2" cy="14.2" r="1.4" fill="#2dd4bf" />
-    <circle cx="6.8" cy="33.8" r="1.4" fill="#22d3ee" />
+    <ellipse cx="24" cy="24" rx="19.5" ry="7.4" stroke="url(#deco-grad)" stroke-width="0.9" transform="rotate(-32 24 24)" />
+    <circle cx="24" cy="24" r="10.5" fill="url(#deco-grad)" />
+    <path d="M17.6 27.4 L21.2 23.8 L23.6 26.2 L28.9 20.9" stroke="#f8fafc" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="40.5" cy="13.7" r="1.5" fill="#42D6C6" />
   </svg>
 
   <main class="card" role="main">
-    <span class="wordmark">YOCA</span>
+    <span class="wordmark">FINORA</span>
 
     <!-- wifi-off icon -->
     <svg class="wifi-icon" width="54" height="54" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="wifi-grad" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#22d3ee" />
-          <stop offset="1" stop-color="#2dd4bf" />
+          <stop offset="0" stop-color="#42D6C6" />
+          <stop offset="1" stop-color="#20C7B7" />
         </linearGradient>
       </defs>
       <g stroke="url(#wifi-grad)" stroke-width="1.7" stroke-linecap="round">
@@ -223,7 +222,7 @@
 
     <h1>You&#39;re offline</h1>
     <p>
-      YOCA can&#39;t reach the server right now. Any transaction you save while offline is safely
+      FINORA can&#39;t reach the server right now. Any transaction you save while offline is safely
       queued on this device and will sync automatically when you&#39;re back online — nothing is
       lost or duplicated.
     </p>
@@ -234,6 +233,6 @@
     </span>
   </main>
 
-  <footer>YOCA — Your Money. Your Control.</footer>
+  <footer>FINORA — Finance Made Smarter. · Track. Save. Manage. Grow.</footer>
 </body>
 </html>

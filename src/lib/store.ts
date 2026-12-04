@@ -20,7 +20,7 @@ interface TxModalState {
   prefill?: { amount?: number; description?: string };
 }
 
-interface YocaState {
+interface FinoraState {
   user: User | null;
   settings: UserSettings | null;
   view: View;
@@ -33,7 +33,7 @@ interface YocaState {
   setSidebarOpen: (open: boolean) => void;
 }
 
-export const useYocaStore = create<YocaState>((set) => ({
+export const useFinoraStore = create<FinoraState>((set) => ({
   user: null,
   settings: null,
   view: "dashboard",

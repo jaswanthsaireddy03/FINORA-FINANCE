@@ -50,14 +50,14 @@ export async function GET(req: NextRequest) {
     return new NextResponse([header, ...lines].join("\n"), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="yoca-export-${dateKey(new Date())}.csv"`,
+        "Content-Disposition": `attachment; filename="finora-export-${dateKey(new Date())}.csv"`,
       },
     });
   }
 
   const body = {
     exportedAt: new Date().toISOString(),
-    app: "YOCA",
+    app: "FINORA",
     user: { name: auth.user.name, email: auth.user.email },
     settings: {
       currency: settings.currency,
@@ -108,7 +108,7 @@ export async function GET(req: NextRequest) {
   return new NextResponse(JSON.stringify(body, null, 2), {
     headers: {
       "Content-Type": "application/json",
-      "Content-Disposition": `attachment; filename="yoca-backup-${dateKey(new Date())}.json"`,
+      "Content-Disposition": `attachment; filename="finora-backup-${dateKey(new Date())}.json"`,
     },
   });
 }

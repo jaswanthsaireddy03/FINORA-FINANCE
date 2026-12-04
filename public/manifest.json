@@ -1,13 +1,13 @@
 {
-  "name": "YOCA – Your Money. Your Control.",
-  "short_name": "YOCA",
-  "description": "Premium personal finance management: income, expenses, budgets, goals and analytics.",
+  "name": "FINORA – Finance Made Smarter.",
+  "short_name": "FINORA",
+  "description": "Premium personal finance management: income, expenses, budgets, goals and analytics. Track. Save. Manage. Grow.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0e1526",
-  "theme_color": "#0e1526",
+  "background_color": "#07131D",
+  "theme_color": "#07131D",
   "categories": ["finance", "productivity"],
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
