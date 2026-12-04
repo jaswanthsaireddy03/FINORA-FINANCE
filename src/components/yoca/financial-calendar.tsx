@@ -77,9 +77,11 @@ function cellMoney(amount: number, currency: string): string {
   return `${sym}${num}${suffix}`;
 }
 
-export function FinancialCalendar() {
+export function FinancialCalendar({ month, onMonthChange }: { month: string; onMonthChange: (month: string) => void }) {
   const fin = useFin();
-  const [month, setMonth] = useState<string>(() => localMonthKey());
+  // The calendar month is controlled by the dashboard's date filter: navigating
+  // here re-scopes the whole dashboard (and vice versa), so every widget on
+  // the page stays in sync with one selected period.
   const [selected, setSelected] = useState<string | null>(null);
   const isCompact = useCompactCalendar();
   const firstDayOfWeek = useYocaStore((s) => s.settings)?.firstDayOfWeek ?? 1;
@@ -131,11 +133,11 @@ export function FinancialCalendar() {
   const selectedDayInfo = selected ? cal?.days[parseDateKey(selected).getUTCDate()] : undefined;
 
   const navigate = (delta: number) => {
-    setMonth((m) => addMonths(m, delta));
+    onMonthChange(addMonths(month, delta));
     setSelected(null);
   };
   const goToday = () => {
-    setMonth(localMonthKey());
+    onMonthChange(localMonthKey());
     setSelected(null);
   };
   const selectDay = (key: string) => setSelected((prev) => (prev === key ? null : key));

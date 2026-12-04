@@ -9,7 +9,7 @@
 //     · compact sticky header: YOCA logo · notifications · profile menu
 //     · fixed bottom tab bar (Dashboard · Transactions · [＋ FAB] · Analytics ·
 //       Budget) with a teal active indicator and safe-area padding
-//     · secondary actions (Profile, Settings, theme, Install, Sign out) live in
+//     · secondary actions (Profile, Settings, theme, Sign out) live in
 //       the header's profile dropdown instead of the old slide-out sheet.
 //
 // All views and data flow are identical on both presentations — the same
@@ -27,7 +27,6 @@ import { YocaLogo } from "@/components/yoca/logo";
 import { useFin } from "@/components/yoca/shared";
 import { NotificationsBell } from "@/components/yoca/notifications-panel";
 import { TransactionModal } from "@/components/yoca/transaction-modal";
-import { InstallButton, useInstallPrompt } from "@/components/yoca/pwa/install-button";
 import { DashboardView } from "@/components/yoca/dashboard-view";
 import { TransactionsView } from "@/components/yoca/transactions-view";
 import { ReportsView } from "@/components/yoca/reports-view";
@@ -41,7 +40,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
-  BarChart3, Coins, Download, LayoutDashboard, LogOut, Moon, PiggyBank, Plus, Receipt, Settings as SettingsIcon,
+  BarChart3, Coins, LayoutDashboard, LogOut, Moon, PiggyBank, Plus, Receipt, Settings as SettingsIcon,
   Sun, User2, Wallet,
 } from "lucide-react";
 
@@ -210,13 +209,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: (v: View) => void }) {
 
 // ---------- mobile pieces ----------
 
-/** Header avatar dropdown: the mobile home for Profile, Settings, theme, Install and Sign out. */
+/** Header avatar dropdown: the mobile home for Profile, Settings, theme and Sign out. */
 function MobileProfileMenu() {
   const user = useYocaStore((s) => s.user);
   const setView = useYocaStore((s) => s.setView);
   const { theme, setTheme } = useTheme();
   const updateSettings = useUpdateSettings();
-  const { standalone, promptInstall } = useInstallPrompt();
   const signOut = useSignOut();
   const fin = useFin();
 
@@ -261,11 +259,6 @@ function MobileProfileMenu() {
           {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
           {theme === "dark" ? "Light Mode" : "Dark Mode"}
         </DropdownMenuItem>
-        {!standalone && (
-          <DropdownMenuItem onClick={() => void promptInstall()}>
-            <Download size={15} /> Install App
-          </DropdownMenuItem>
-        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void signOut()} className="text-destructive focus:text-destructive">
           <LogOut size={15} /> Sign Out
@@ -347,7 +340,6 @@ export function AppShell() {
             <p className="truncate text-sm font-semibold leading-tight">{meta.title}</p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            <InstallButton className="hidden sm:flex" />
             <NotificationsBell />
             <MobileProfileMenu />
           </div>
@@ -362,7 +354,6 @@ export function AppShell() {
             </p>
           </div>
           <div className="flex items-center gap-2.5">
-            <InstallButton />
             <NotificationsBell />
             <Button onClick={() => openTxModal()} className="font-semibold shadow-lg shadow-primary/20" aria-label="Add transaction">
               <span>Add Transaction</span>

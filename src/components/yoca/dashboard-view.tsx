@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useSummary, useTransactions, useUpdateSettings } from "@/lib/hooks";
 import { useYocaStore } from "@/lib/store";
-import { clamp, localMonthKey, localTodayKey } from "@/lib/format";
+import { clamp, daysInMonth, formatMonth, localMonthKey, localTodayKey, pad } from "@/lib/format";
 import { downloadFile } from "@/lib/api";
 import { DeltaBadge, EmptyState, SectionCard, StatCard, useFin } from "@/components/yoca/shared";
 import { TransactionsTable } from "@/components/yoca/transactions-table";
@@ -12,6 +12,7 @@ import { TransactionDetailsDialog } from "@/components/yoca/transaction-details-
 import { GoalsSection } from "@/components/yoca/goals-section";
 import { RecurringSection } from "@/components/yoca/recurring-section";
 import { FinancialCalendar } from "@/components/yoca/financial-calendar";
+import { DashboardDateFilter } from "@/components/yoca/dashboard-date-filter";
 import { CsvImportModal } from "@/components/yoca/csv-import-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,12 +21,16 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import type { Transaction, TxType } from "@/lib/types";
 import {
-  ArrowUpRight, Check, PiggyBank, Pencil, Plus, Receipt, Sun, Target, TrendingDown, TrendingUp,
+  ArrowUpRight, CalendarRange, Check, PiggyBank, Pencil, Plus, Receipt, Sun, Target, TrendingDown, TrendingUp,
   TriangleAlert, Upload, Download, Wallet, X,
 } from "lucide-react";
 
 export function DashboardView() {
-  const month = useMemo(() => localMonthKey(), []);
+  // Selected dashboard period — every month-scoped widget below (summary
+  // cards, budget tracker, recent transactions, financial calendar) follows
+  // this value. The date filter above the cards changes it.
+  const [month, setMonth] = useState(localMonthKey());
+  const isCurrent = month === localMonthKey();
   const today = useMemo(() => localTodayKey(), []);
   const { data: summary, isLoading } = useSummary(month, today);
   const setView = useYocaStore((s) => s.setView);
@@ -34,6 +39,35 @@ export function DashboardView() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      {/* ---- Date filter: scopes every month widget on this page ---- */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-border/70 bg-card/50 px-3 py-2.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/12 text-primary"
+            aria-hidden="true"
+          >
+            <CalendarRange size={15} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">Dashboard period</p>
+            <p className="truncate text-sm font-semibold">
+              {formatMonth(month, true)}
+              {summary && !isLoading && summary.thisMonth.transactions > 0 && (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  {summary.thisMonth.transactions} txn{summary.thisMonth.transactions === 1 ? "" : "s"}
+                </span>
+              )}
+              {!isCurrent && (
+                <span className="ml-1.5 inline-flex items-center rounded-md border border-savings/30 bg-savings/12 px-1.5 py-px align-middle text-[0.62rem] font-medium text-savings">
+                  filtered
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+        <DashboardDateFilter month={month} onChange={setMonth} />
+      </div>
+
       {/* ---- Financial summary cards ----
        * Phones: 2 compact cards per row (1 only on the very narrowest screens
        * under 380px); tablet/desktop grids exactly as before. */}
@@ -66,7 +100,7 @@ export function DashboardView() {
           badge={summary ? <DeltaBadge current={summary.thisMonth.expenses} previous={summary.prevMonth.expenses} invert /> : undefined}
         />
         <StatCard
-          title="This Month's Savings"
+          title={isCurrent ? "This Month's Savings" : `${formatMonth(month)} Savings`}
           icon={PiggyBank}
           accent="amber"
           loading={isLoading}
@@ -85,7 +119,7 @@ export function DashboardView() {
         <SectionCard
           icon={PiggyBank}
           title="Monthly Budget Tracker"
-          description={summary ? `${month} · budget vs actual spending` : month}
+          description={summary ? `${formatMonth(month, true)} · budget vs actual spending` : formatMonth(month, true)}
           className="lg:col-span-2"
           actions={
             <Button size="sm" variant="outline" onClick={() => setView("budget")}>
@@ -126,7 +160,7 @@ export function DashboardView() {
       </div>
 
       {/* ---- Recent transactions ---- */}
-      <RecentTransactions />
+      <RecentTransactions month={month} />
 
       {/* ---- Goals + recurring ---- */}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-2 items-start">
@@ -135,7 +169,7 @@ export function DashboardView() {
       </div>
 
       {/* ---- Financial calendar ---- */}
-      <FinancialCalendar />
+      <FinancialCalendar month={month} onMonthChange={setMonth} />
     </div>
   );
 }
@@ -281,7 +315,7 @@ function BudgetTrackerBody({ loading, summary }: { loading: boolean; summary: Re
 
 // ---------- Recent transactions ----------
 
-function RecentTransactions() {
+function RecentTransactions({ month }: { month: string }) {
   const [search, setSearch] = useState("");
   const [type, setType] = useState<TxType | "ALL">("ALL");
   const [viewTx, setViewTx] = useState<Transaction | null>(null);
@@ -289,14 +323,21 @@ function RecentTransactions() {
   const setView = useYocaStore((s) => s.setView);
   const fin = useFin();
 
-  const filters = useMemo(() => ({ search: search || undefined, type, limit: 8, sortBy: "date" as const, order: "desc" as const }), [search, type]);
+  // Scoped to the dashboard's selected month (inclusive on both ends).
+  const from = `${month}-01`;
+  const to = `${month}-${pad(daysInMonth(month))}`;
+  const isCurrent = month === localMonthKey();
+  const filters = useMemo(
+    () => ({ search: search || undefined, type, from, to, limit: 8, sortBy: "date" as const, order: "desc" as const }),
+    [search, type, from, to]
+  );
   const { data, isLoading } = useTransactions(filters);
 
   return (
     <SectionCard
       icon={Receipt}
       title="Recent Transactions"
-      description="Your latest activity — updates with every change"
+      description={isCurrent ? "Your latest activity — updates with every change" : `Activity recorded in ${formatMonth(month, true)}`}
       actions={
         <>
           <Button size="sm" variant="ghost" onClick={() => setImportOpen(true)}>
@@ -357,7 +398,13 @@ function RecentTransactions() {
           transactions={data?.transactions ?? []}
           loading={isLoading}
           onView={setViewTx}
-          emptyTitle={search || type !== "ALL" ? "No matching transactions" : "No transactions yet"}
+          emptyTitle={
+            search || type !== "ALL"
+              ? "No matching transactions"
+              : isCurrent
+                ? "No transactions yet"
+                : `No transactions in ${formatMonth(month)}`
+          }
           emptyDescription={
             search || type !== "ALL"
               ? "Try adjusting your search or filter."
