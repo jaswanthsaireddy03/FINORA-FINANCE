@@ -9,6 +9,9 @@
     "lint": "eslint .",
     "db:push": "prisma db push --accept-data-loss",
     "db:seed-admin": "bun run scripts/seed-admin.ts",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "seed:demo:reset": "node scripts/seed-demo.mjs --force",
+    "seed:demo:remove": "node scripts/seed-demo.mjs --prune",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset"
