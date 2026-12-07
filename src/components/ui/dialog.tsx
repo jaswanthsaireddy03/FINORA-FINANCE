@@ -38,7 +38,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50",
+        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px]",
         className
       )}
       {...props}
@@ -54,6 +54,17 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  React.useEffect(() => {
+    const prevOverscroll = document.documentElement.style.overscrollBehaviorY
+    document.documentElement.style.overscrollBehaviorY = "contain"
+    const bridge = (window as Window & { FinoraNative?: { setModalOpen?: (open: boolean) => void } }).FinoraNative
+    bridge?.setModalOpen?.(true)
+    return () => {
+      document.documentElement.style.overscrollBehaviorY = prevOverscroll
+      bridge?.setModalOpen?.(false)
+    }
+  }, [])
+
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -64,7 +75,7 @@ function DialogContent({
           // Mobile presentation (<768px): edge-to-edge bottom sheet with a
           // slide-up entrance — the native app pattern. Desktop (lg+) and the
           // centered-dialog look at md+ are completely unchanged.
-          "max-md:top-auto max-md:bottom-0 max-md:translate-y-0 max-md:max-w-none",
+          "max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:translate-x-0 max-md:translate-y-0 max-md:max-w-none",
           "max-md:rounded-b-none max-md:rounded-t-2xl max-md:border-b-0",
           "max-md:data-[state=closed]:zoom-out-100 max-md:data-[state=open]:zoom-in-100",
           "max-md:data-[state=closed]:slide-out-to-bottom-16 max-md:data-[state=open]:slide-in-from-bottom-16",

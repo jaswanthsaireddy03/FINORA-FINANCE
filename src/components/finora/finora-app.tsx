@@ -1,19 +1,38 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { useMe, useProcessRecurring } from "@/lib/hooks";
 import { flushOutbox, offlineQueueCount } from "@/lib/api";
 import { useFinoraStore } from "@/lib/store";
+import type { User, UserSettings } from "@/lib/types";
 import { AuthScreen } from "@/components/finora/auth-screen";
-import { AppShell } from "@/components/finora/app-shell";
 import { RegisterSW } from "@/components/finora/pwa/register-sw";
 import { FinoraLogo } from "@/components/finora/logo";
 import { toast } from "sonner";
 
-export function FinoraApp() {
-  const { data, isLoading, refetch } = useMe();
+const AppShell = dynamic(
+  () => import("@/components/finora/app-shell").then((m) => m.AppShell),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-5 bg-background">
+        <FinoraLogo size={52} className="finora-pulse" />
+        <p className="text-sm text-muted-foreground">Preparing your finances…</p>
+      </div>
+    ),
+  }
+);
+
+export interface InitialAuthData {
+  user: User | null;
+  settings: UserSettings | null;
+}
+
+export function FinoraApp({ initialAuth }: { initialAuth?: InitialAuthData }) {
+  const { data, isLoading, refetch } = useMe(initialAuth);
   const setAuth = useFinoraStore((s) => s.setAuth);
   const processRecurring = useProcessRecurring();
   const qc = useQueryClient();

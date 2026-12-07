@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CalendarDays, Landmark, Pencil, Plus, Target } from "lucide-react";
+import { Landmark, Pencil, Plus, Target } from "lucide-react";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Goal name is required").max(60),
@@ -89,30 +89,27 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
         <Input id="goal-name" placeholder="e.g. Emergency fund" className="mt-1.5" {...form.register("name")} />
         {err("name")}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <div>
-          <Label htmlFor="goal-target">Target Amount <span className="text-destructive">*</span></Label>
-          <Input id="goal-target" inputMode="decimal" placeholder="50000" className="mt-1.5 finora-numeric" {...form.register("targetAmount")} />
+          <Label htmlFor="goal-target" className="text-xs sm:text-sm">Target Amount <span className="text-destructive">*</span></Label>
+          <Input id="goal-target" inputMode="decimal" placeholder="50000" className="mt-1 sm:mt-1.5 finora-numeric" {...form.register("targetAmount")} />
           {err("targetAmount")}
         </div>
         <div>
-          <Label htmlFor="goal-saved">Already Saved</Label>
-          <Input id="goal-saved" inputMode="decimal" placeholder="0" className="mt-1.5 finora-numeric" {...form.register("savedAmount")} />
+          <Label htmlFor="goal-saved" className="text-xs sm:text-sm">Already Saved</Label>
+          <Input id="goal-saved" inputMode="decimal" placeholder="0" className="mt-1 sm:mt-1.5 finora-numeric" {...form.register("savedAmount")} />
           {err("savedAmount")}
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <Label htmlFor="goal-date">Target Date <span className="text-muted-foreground font-normal">(optional)</span></Label>
-          <div className="relative mt-1.5">
-            <CalendarDays size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <Input id="goal-date" type="date" className="pl-9" {...form.register("targetDate")} />
-          </div>
+          <Label htmlFor="goal-date" className="text-xs sm:text-sm">Target Date <span className="text-muted-foreground font-normal">(optional)</span></Label>
+          <Input id="goal-date" type="date" className="mt-1 sm:mt-1.5" {...form.register("targetDate")} />
         </div>
         <div className="min-w-0">
-          <Label htmlFor="goal-account">Linked Savings Account <span className="text-muted-foreground font-normal">(optional)</span></Label>
+          <Label htmlFor="goal-account" className="text-xs sm:text-sm">Linked Savings Account <span className="text-muted-foreground font-normal">(optional)</span></Label>
           <Select value={form.watch("accountId") || "none"} onValueChange={(v) => form.setValue("accountId", v === "none" ? "" : v)}>
-            <SelectTrigger id="goal-account" className="mt-1.5 w-full">
+            <SelectTrigger id="goal-account" className="mt-1 sm:mt-1.5 w-full">
               <SelectValue placeholder="No linked account" />
             </SelectTrigger>
             <SelectContent>
@@ -126,12 +123,12 @@ export function GoalModal({ open, onOpenChange, editGoal }: { open: boolean; onO
           </Select>
         </div>
       </div>
-      <p className="-mt-2 text-[0.68rem] leading-snug text-muted-foreground">
+      <p className="-mt-1.5 text-[0.68rem] leading-snug text-muted-foreground sm:-mt-2">
         The link is informational — allocating money to goals never changes account balances, so savings are never counted twice.
       </p>
       <div>
-        <Label htmlFor="goal-desc">Description <span className="text-muted-foreground font-normal">(optional)</span></Label>
-        <Textarea id="goal-desc" rows={2} placeholder="Why this goal matters…" className="mt-1.5 resize-none" {...form.register("description")} />
+        <Label htmlFor="goal-desc" className="text-xs sm:text-sm">Description <span className="text-muted-foreground font-normal">(optional)</span></Label>
+        <Textarea id="goal-desc" rows={2} placeholder="Why this goal matters…" className="mt-1 sm:mt-1.5 resize-none" {...form.register("description")} />
         {err("description")}
       </div>
     </ModalShell>

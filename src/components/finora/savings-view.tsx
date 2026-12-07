@@ -59,6 +59,11 @@ export function SavingsView() {
   const [goalFund, setGoalFund] = useState<{ open: boolean; goal: Goal | null }>({ open: false, goal: null });
   const [detailAccount, setDetailAccount] = useState<BankAccountInfo | null>(null);
 
+  const handleTabChange = (nextTab: string) => {
+    setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const actions: SavingsActions = {
     openAccountModal: (account) => setAccountModal({ open: true, edit: account ?? null }),
     openEntryModal: (opts) => setEntryModal({ open: true, edit: opts?.edit ?? null, type: opts?.type ?? "DEPOSIT" }),
@@ -68,72 +73,77 @@ export function SavingsView() {
     openGoalEdit: (goal) => setGoalEdit({ open: true, goal: goal ?? null }),
     openGoalFund: (goal) => setGoalFund({ open: true, goal }),
     openAccountDetail: (account) => setDetailAccount(account),
-    setTab,
+    setTab: handleTabChange,
   };
 
   const isCurrentMonth = month === localMonthKey();
 
   return (
-    <div className="space-y-5">
-      {/* Header row: month navigation (drives Overview + Analytics) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
-            <ChevronLeft size={15} />
-          </Button>
-          <p className="min-w-[7.5rem] text-center text-sm font-semibold sm:min-w-36">{formatMonth(month, true)}</p>
-          <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))} disabled={isCurrentMonth}>
-            <ChevronRight size={15} />
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => setEntryModal({ open: true, edit: null, type: "DEPOSIT" })} className="font-semibold">
-            Add Savings
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setTransferModal({ open: true, edit: null })}>
-            Transfer
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setAccountModal({ open: true, edit: null })}>
-            New Account
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <Tabs value={tab} onValueChange={handleTabChange} className="gap-0">
+        <div className="sticky top-14 lg:top-16 z-20 -mx-4 -mt-4 mb-4 space-y-2.5 border-b border-border/60 bg-background/95 px-4 py-2.5 shadow-xs backdrop-blur-md sm:-mx-6 sm:-mt-6 sm:px-6 sm:py-3">
+          {/* Header row: month navigation (drives Overview + Analytics) */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
+              <Button variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
+                <ChevronLeft size={15} />
+              </Button>
+              <p className="min-w-[7.5rem] text-center text-sm font-semibold sm:min-w-36">{formatMonth(month, true)}</p>
+              <Button variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))} disabled={isCurrentMonth}>
+                <ChevronRight size={15} />
+              </Button>
+            </div>
+            <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:items-center">
+              <Button size="sm" onClick={() => setEntryModal({ open: true, edit: null, type: "DEPOSIT" })} className="w-full font-semibold sm:w-auto">
+                Add Savings
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setTransferModal({ open: true, edit: null })} className="w-full sm:w-auto">
+                Transfer
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setAccountModal({ open: true, edit: null })} className="w-full sm:w-auto">
+                New Account
+              </Button>
+            </div>
+          </div>
 
-      {/* Tabs — scrollable chip bar on mobile, centered row on desktop */}
-      <Tabs value={tab} onValueChange={setTab}>
-        <div className="-mx-1 overflow-x-auto px-1 pb-1">
-          <TabsList className={cn("h-auto w-max gap-0.5 rounded-xl bg-muted/50 p-1 max-md:w-full max-md:grid max-md:grid-cols-4")}>
-            {TABS.map((t) => (
-              <TabsTrigger
-                key={t.value}
-                value={t.value}
-                className="whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
-              >
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          {/* Tabs — 2 balanced rows on mobile (4 top + 3 bottom), single row on desktop */}
+          <div className="min-w-0">
+            <TabsList className="grid h-auto w-full grid-cols-12 gap-1 rounded-xl bg-muted/50 p-1 sm:inline-flex sm:w-max sm:flex-nowrap">
+              {TABS.map((t, i) => (
+                <TabsTrigger
+                  key={t.value}
+                  value={t.value}
+                  className={cn(
+                    "h-auto min-w-0 truncate whitespace-nowrap rounded-lg px-1.5 py-1.5 text-xs font-medium data-[state=active]:bg-background data-[state=active]:shadow-sm sm:flex-none sm:px-3 sm:text-sm",
+                    i < 4 ? "col-span-3" : "col-span-4"
+                  )}
+                >
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
         </div>
 
-        <TabsContent value="overview" className="mt-4">
+        <TabsContent value="overview" className="mt-0">
           <OverviewTab month={month} actions={actions} cleared={savingsCleared} />
         </TabsContent>
-        <TabsContent value="accounts" className="mt-4">
+        <TabsContent value="accounts" className="mt-0">
           <AccountsTab actions={actions} />
         </TabsContent>
-        <TabsContent value="history" className="mt-4">
+        <TabsContent value="history" className="mt-0">
           <HistoryTab actions={actions} cleared={savingsCleared} onCleared={() => setSavingsCleared(true)} />
         </TabsContent>
-        <TabsContent value="analytics" className="mt-4">
+        <TabsContent value="analytics" className="mt-0">
           <AnalyticsTab month={month} actions={actions} />
         </TabsContent>
-        <TabsContent value="goals" className="mt-4">
+        <TabsContent value="goals" className="mt-0">
           <GoalsTab actions={actions} />
         </TabsContent>
-        <TabsContent value="bills" className="mt-4">
+        <TabsContent value="bills" className="mt-0">
           <BillsTab actions={actions} />
         </TabsContent>
-        <TabsContent value="networth" className="mt-4">
+        <TabsContent value="networth" className="mt-0">
           <NetWorthTab actions={actions} />
         </TabsContent>
       </Tabs>

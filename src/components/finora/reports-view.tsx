@@ -323,7 +323,7 @@ export function ReportsView() {
       </section>
 
       {/* ---- Summary cards ---- */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
         <StatCard
           title="Period Income"
           icon={TrendingUp}
@@ -368,7 +368,7 @@ export function ReportsView() {
       </div>
 
       {/* ---- Breakdown + comparison ---- */}
-      <div className="grid gap-4 items-start lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 items-start lg:grid-cols-2">
         <SectionCard
           icon={PieChartIcon}
           title="Expense Breakdown by Category"
@@ -447,7 +447,7 @@ export function ReportsView() {
       </div>
 
       {/* ---- Trends row ---- */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <SectionCard icon={TrendingUp} title="Monthly Income Trend" description="Income per month across the period">
           {isLoading ? (
             <ChartSkeleton />
@@ -572,7 +572,7 @@ export function ReportsView() {
       </SectionCard>
 
       {/* ---- Category-wise analysis + income sources ---- */}
-      <div className="grid gap-4 items-start lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 items-start lg:grid-cols-2">
         <SectionCard icon={Tags} title="Category-wise Expense Analysis" description="Top 8 expense categories by amount">
           {isLoading ? (
             <ChartSkeleton className="h-64 sm:h-80" />
@@ -761,7 +761,7 @@ export function ReportsView() {
       {/* ---- Financial insights ---- */}
       <SectionCard icon={Sparkles} title="Financial Insights" description="Automatically generated observations about your money">
         {isLoading ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
           </div>
         ) : insights.length === 0 ? (
@@ -771,7 +771,7 @@ export function ReportsView() {
             description="Insights appear once you record a few transactions."
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {insights.map((ins) => {
               const Icon = INSIGHT_ICONS[ins.icon] ?? Sparkles;
               const tone = INSIGHT_TONES[ins.tone];

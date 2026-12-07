@@ -564,8 +564,8 @@ export function BudgetView() {
       </SectionCard>
 
       {/* ---- Configuration + category budgets ---- */}
-      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-5">
-        <div ref={configRef} className="scroll-mt-24 lg:col-span-2">
+      <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-5">
+        <div ref={configRef} className="min-w-0 scroll-mt-24 lg:col-span-2">
           <SectionCard
             icon={Settings2}
             title="Monthly Budget Configuration"
@@ -994,9 +994,9 @@ function BudgetStatusBody({ budget }: { budget: BudgetResponse }) {
             cls: budget.remaining >= 0 ? "text-income" : "text-expense",
           },
         ].map((tile) => (
-          <div key={tile.label} className="rounded-lg border border-border/60 bg-muted/25 py-2.5">
+          <div key={tile.label} className="min-w-0 rounded-lg border border-border/60 bg-muted/25 px-1.5 py-2.5 sm:px-2">
             <p className="text-[0.65rem] uppercase tracking-wider text-muted-foreground">{tile.label}</p>
-            <p className={cn("mt-0.5 truncate text-sm font-semibold finora-numeric", tile.cls)} title={tile.value}>
+            <p className={cn("mt-0.5 truncate text-xs font-semibold finora-numeric sm:text-sm", tile.cls)} title={tile.value}>
               {tile.value}
             </p>
           </div>

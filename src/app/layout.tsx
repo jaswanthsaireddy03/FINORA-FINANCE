@@ -38,7 +38,7 @@ export const viewport: Viewport = {
   // on notched phones, which the mobile bottom navigation depends on.
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#07131D",
+  themeColor: "#F4F7FA",
 };
 
 export default function RootLayout({

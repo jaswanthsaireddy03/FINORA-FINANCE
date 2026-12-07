@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useDeleteTransaction } from "@/lib/hooks";
 import { useFinoraStore } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
+import { formatDate } from "@/lib/format";
 import { CategoryBadge, CategoryIcon, EmptyState, TxAmount, TxTypeBadge, ConfirmDialog, useFin } from "@/components/finora/shared";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -158,41 +159,61 @@ export function TransactionsTable({
         </Table>
       </div>
 
-      {/* Mobile cards */}
-      <div className="md:hidden space-y-2.5">
-        {transactions.map((tx) => (
-          <div key={tx.id} className="rounded-xl border border-border/70 bg-card/60 p-3 transition-colors active:bg-muted/40">
-            <div className="flex items-center gap-2.5">
-              {onView ? (
-                <button
-                  type="button"
-                  onClick={() => onView(tx)}
-                  aria-label={`View ${tx.description}`}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  <MobileTxCardInfo tx={tx} fin={fin} />
-                </button>
-              ) : (
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <MobileTxCardInfo tx={tx} fin={fin} />
+      {/* Mobile cards — 2-column side-by-side grid */}
+      <div className="grid grid-cols-2 gap-2.5 md:hidden">
+        {transactions.map((tx) => {
+          const color = tx.category.color ?? "#64748b";
+          const cardBody = (
+            <>
+              <p className="line-clamp-2 text-xs font-semibold leading-snug">{tx.description}</p>
+              <p className="mt-1 truncate text-[0.65rem] text-muted-foreground">
+                {formatDate(tx.date, "MMM dd")} · {tx.category.name}
+              </p>
+            </>
+          );
+          return (
+            <div key={tx.id} className="flex min-w-0 flex-col justify-between rounded-xl border border-border/70 bg-card/60 p-2.5 transition-colors active:bg-muted/40">
+              <div>
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
+                    style={{ backgroundColor: `${color}1f`, color, borderColor: `${color}33` }}
+                    aria-hidden="true"
+                  >
+                    <CategoryIcon category={tx.category} size={14} />
+                  </span>
+                  {cardMenu(tx)}
                 </div>
-              )}
-              <div className="flex shrink-0 flex-col items-end gap-0.5">
-                <TxAmount type={tx.type} amount={tx.amount} className="text-[0.8rem] sm:text-sm" />
+
+                {onView ? (
+                  <button
+                    type="button"
+                    onClick={() => onView(tx)}
+                    aria-label={`View ${tx.description}`}
+                    className="mt-1.5 block w-full min-w-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    {cardBody}
+                  </button>
+                ) : (
+                  <div className="mt-1.5 min-w-0">{cardBody}</div>
+                )}
+              </div>
+
+              <div className="mt-2 flex items-center justify-between gap-1 border-t border-border/50 pt-1.5">
+                <TxAmount type={tx.type} amount={tx.amount} className="truncate text-xs" />
                 <span
                   className={
                     tx.type === "INCOME"
-                      ? "text-[0.6rem] font-medium uppercase tracking-wider text-income/80"
-                      : "text-[0.6rem] font-medium uppercase tracking-wider text-expense/80"
+                      ? "shrink-0 text-[0.55rem] font-semibold uppercase tracking-wider text-income/85"
+                      : "shrink-0 text-[0.55rem] font-semibold uppercase tracking-wider text-expense/85"
                   }
                 >
-                  {tx.type === "INCOME" ? "Income" : "Expense"}
+                  {tx.type === "INCOME" ? "IN" : "OUT"}
                 </span>
               </div>
-              {cardMenu(tx)}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <ConfirmDialog

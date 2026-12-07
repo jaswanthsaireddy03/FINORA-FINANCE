@@ -56,3 +56,17 @@ export async function GET() {
     { headers: { "Cache-Control": "no-store" } }
   );
 }
+
+// DELETE /api/notifications — clear all notifications for the current user.
+export async function DELETE() {
+  const auth = await requireUser();
+  if ("response" in auth) return auth.response;
+
+  try {
+    const res = await db.notification.deleteMany({ where: { userId: auth.user.id } });
+    return NextResponse.json({ ok: true, deleted: res.count });
+  } catch (err) {
+    console.error("notifications clear error", err);
+    return NextResponse.json({ error: "Could not clear notifications." }, { status: 500 });
+  }
+}

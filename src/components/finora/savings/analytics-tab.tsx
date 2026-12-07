@@ -37,7 +37,7 @@ export function AnalyticsTab({ month, actions }: { month: string; actions: Savin
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Daily savings contributions (selected month) */}
         <SectionCard
           icon={BarChart3}

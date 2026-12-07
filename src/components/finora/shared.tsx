@@ -121,17 +121,17 @@ export function StatCard({
        * the amount below gets the full card width — full numbers like
        * ₹1,23,456.78 never truncate. Desktop (sm+) keeps the original
        * side-by-side layout, pixel-identical. */}
-      <CardContent className="p-3.5 sm:p-5">
+      <CardContent className="p-3 sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="pr-9 text-[0.7rem] font-medium uppercase tracking-wider text-muted-foreground sm:pr-0">{title}</p>
+            <p className="pr-8 text-[0.65rem] leading-snug font-medium uppercase tracking-wider text-muted-foreground sm:pr-0 sm:text-[0.7rem]">{title}</p>
             {loading ? (
-              <Skeleton className="mt-2 h-7 w-28 sm:mt-2.5 sm:h-8 sm:w-32" />
+              <Skeleton className="mt-2 h-7 w-24 sm:mt-2.5 sm:h-8 sm:w-32" />
             ) : (
-              <p className="mt-1.5 text-[1.05rem] leading-tight font-bold finora-numeric truncate sm:text-2xl" title={value}>{value}</p>
+              <p className="mt-1.5 text-[1rem] leading-tight font-bold finora-numeric truncate sm:text-2xl" title={value}>{value}</p>
             )}
             {(sub || badge) && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:mt-2.5 sm:gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-1 text-[0.68rem] text-muted-foreground sm:mt-2.5 sm:gap-2 sm:text-xs">
                 {badge}
                 {sub}
               </div>
@@ -168,11 +168,11 @@ export function SectionCard({
   icon?: LucideIcon;
 }) {
   return (
-    <Card className={cn("finora-card-glow max-sm:py-4", className)}>
+    <Card className={cn("min-w-0 overflow-hidden finora-card-glow max-sm:gap-2 max-sm:py-3.5", className)}>
       {/* Mobile (<640px): long titles + action buttons wrap onto separate lines
        * instead of squeezing each other, and the content inset is 16px so list
        * cards keep their width; sm+ layout is unchanged. */}
-      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-3 max-sm:flex-wrap max-sm:px-4 sm:pb-4">
+      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 pb-3 max-sm:flex-wrap max-sm:px-4 max-sm:pb-2 sm:pb-4">
         <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
           {Icon && (
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary border border-primary/20">
@@ -184,7 +184,7 @@ export function SectionCard({
             {description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center justify-end gap-1.5 max-sm:justify-start sm:gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center justify-end gap-1.5 max-sm:w-full max-sm:justify-start sm:gap-2">{actions}</div>}
       </CardHeader>
       <CardContent className={cn("pt-0 max-sm:px-4", contentClassName)}>{children}</CardContent>
     </Card>

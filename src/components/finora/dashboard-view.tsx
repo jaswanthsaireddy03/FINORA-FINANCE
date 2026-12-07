@@ -40,20 +40,20 @@ export function DashboardView() {
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* ---- Date filter: scopes every month widget on this page ---- */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-border/70 bg-card/50 px-3 py-2.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 rounded-xl border border-border/70 bg-card/50 px-3 py-2.5 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5 max-sm:w-full">
           <span
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/12 text-primary"
             aria-hidden="true"
           >
             <CalendarRange size={15} />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">Dashboard period</p>
             <p className="truncate text-sm font-semibold">
               {formatMonth(month, true)}
               {summary && !isLoading && summary.thisMonth.transactions > 0 && (
-                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                <span className="ml-2 hidden text-xs font-normal text-muted-foreground sm:inline">
                   {summary.thisMonth.transactions} txn{summary.thisMonth.transactions === 1 ? "" : "s"}
                 </span>
               )}
@@ -64,14 +64,17 @@ export function DashboardView() {
               )}
             </p>
           </div>
+          {summary && !isLoading && summary.thisMonth.transactions > 0 && (
+            <span className="shrink-0 rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-[0.7rem] font-medium text-muted-foreground finora-numeric sm:hidden">
+              {summary.thisMonth.transactions} txn{summary.thisMonth.transactions === 1 ? "" : "s"}
+            </span>
+          )}
         </div>
         <DashboardDateFilter month={month} onChange={setMonth} />
       </div>
 
-      {/* ---- Financial summary cards ----
-       * Phones: 2 compact cards per row (1 only on the very narrowest screens
-       * under 380px); tablet/desktop grids exactly as before. */}
-      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      {/* ---- Financial summary cards (2 per row on mobile, 4 across on xl) ---- */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
         <StatCard
           title="Available Balance"
           icon={Wallet}
@@ -115,7 +118,7 @@ export function DashboardView() {
       </div>
 
       {/* ---- Budget tracker + today's spending ---- */}
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
         <SectionCard
           icon={PiggyBank}
           title="Monthly Budget Tracker"
@@ -134,25 +137,30 @@ export function DashboardView() {
           {isLoading ? (
             <div className="h-24 rounded-xl bg-muted/40 animate-pulse" />
           ) : (
-            <div className="space-y-4">
-              <div>
-                <p className="text-2xl font-bold finora-numeric text-expense sm:text-3xl">{fin.money(summary?.today.expenses ?? 0)}</p>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {summary?.today.transactions ?? 0} transaction{(summary?.today.transactions ?? 0) === 1 ? "" : "s"} recorded today
-                </p>
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex items-center justify-between gap-3 sm:block">
+                <div className="min-w-0">
+                  <p className="text-2xl font-bold finora-numeric text-expense sm:text-3xl">{fin.money(summary?.today.expenses ?? 0)}</p>
+                  <p className="mt-1 hidden text-xs text-muted-foreground sm:block">
+                    {summary?.today.transactions ?? 0} transaction{(summary?.today.transactions ?? 0) === 1 ? "" : "s"} recorded today
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[0.7rem] font-medium text-muted-foreground finora-numeric sm:hidden">
+                  {summary?.today.transactions ?? 0} txn{(summary?.today.transactions ?? 0) === 1 ? "" : "s"} today
+                </span>
               </div>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-expense/12 text-expense border border-expense/25">
+              <div className="flex items-center gap-2.5 text-xs max-sm:rounded-xl max-sm:border max-sm:border-border/60 max-sm:bg-muted/25 max-sm:p-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-expense/12 text-expense border border-expense/25">
                   <ArrowUpRight size={14} />
                 </span>
-                <span className="text-muted-foreground">
+                <span className="min-w-0 flex-1 text-muted-foreground leading-relaxed">
                   {summary && summary.today.expenses > 0
                     ? "Every expense you log updates this instantly."
                     : "No expenses logged yet today."}
                 </span>
               </div>
               <Button size="sm" variant="outline" className="w-full" onClick={() => openTxModal({ defaultType: "EXPENSE" })}>
-                <Plus size={14} className="mr-1.5" /> Add Today's Expense
+                <Plus size={14} className="mr-1.5" /> Add Today&apos;s Expense
               </Button>
             </div>
           )}
@@ -163,7 +171,7 @@ export function DashboardView() {
       <RecentTransactions month={month} />
 
       {/* ---- Goals + recurring ---- */}
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-2 items-start">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2 items-start">
         <GoalsSection />
         <RecurringSection />
       </div>
@@ -303,9 +311,9 @@ function BudgetTrackerBody({ loading, summary }: { loading: boolean; summary: Re
           { label: "Spent", value: fin.money(b.spent), cls: "text-expense" },
           { label: "Remaining", value: fin.money(b.remaining), cls: b.remaining >= 0 ? "text-income" : "text-expense" },
         ].map((s) => (
-          <div key={s.label} className="rounded-lg border border-border/60 bg-muted/25 py-2.5">
+          <div key={s.label} className="min-w-0 rounded-lg border border-border/60 bg-muted/25 px-1.5 py-2.5 sm:px-2">
             <p className="text-[0.65rem] uppercase tracking-wider text-muted-foreground">{s.label}</p>
-            <p className={cn("mt-0.5 text-sm font-semibold finora-numeric", s.cls)}>{s.value}</p>
+            <p className={cn("mt-0.5 truncate text-xs font-semibold finora-numeric sm:text-sm", s.cls)}>{s.value}</p>
           </div>
         ))}
       </div>
@@ -339,13 +347,14 @@ function RecentTransactions({ month }: { month: string }) {
       title="Recent Transactions"
       description={isCurrent ? "Your latest activity — updates with every change" : `Activity recorded in ${formatMonth(month, true)}`}
       actions={
-        <>
-          <Button size="sm" variant="ghost" onClick={() => setImportOpen(true)}>
+        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:items-center">
+          <Button size="sm" variant="outline" className="max-sm:w-full sm:border-transparent sm:bg-transparent sm:shadow-none sm:hover:bg-accent" onClick={() => setImportOpen(true)}>
             <Upload size={14} className="mr-1.5" /> Import
           </Button>
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
+            className="max-sm:w-full sm:border-transparent sm:bg-transparent sm:shadow-none sm:hover:bg-accent"
             onClick={() => {
               const params = new URLSearchParams();
               if (type !== "ALL") params.set("type", type.toLowerCase());
@@ -356,14 +365,14 @@ function RecentTransactions({ month }: { month: string }) {
           >
             <Download size={14} className="mr-1.5" /> Export
           </Button>
-          <Button size="sm" variant="outline" onClick={() => setView("transactions")}>
+          <Button size="sm" variant="outline" className="max-sm:w-full" onClick={() => setView("transactions")}>
             View All
           </Button>
-        </>
+        </div>
       }
     >
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row gap-2.5">
+      <div className="space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-2.5">
           <Input
             placeholder="Search description…"
             value={search}
@@ -371,14 +380,14 @@ function RecentTransactions({ month }: { month: string }) {
             className="h-9 flex-1"
             aria-label="Search transactions"
           />
-          <div className="flex gap-1.5" role="group" aria-label="Filter by type">
+          <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-1.5" role="group" aria-label="Filter by type">
             {(["ALL", "INCOME", "EXPENSE"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setType(t)}
                 className={cn(
-                  "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                  "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors text-center",
                   type === t
                     ? t === "INCOME"
                       ? "border-income/50 bg-income/12 text-income"

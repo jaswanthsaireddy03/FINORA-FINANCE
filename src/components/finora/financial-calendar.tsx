@@ -249,7 +249,7 @@ export function FinancialCalendar({ month, onMonthChange }: { month: string; onM
                   aria-label={ariaLabel}
                   aria-pressed={isSelected}
                   className={cn(
-                    "relative flex min-h-16 flex-col items-stretch rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                    "relative flex min-h-16 min-w-0 overflow-hidden flex-col items-stretch rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                     "gap-0.5 px-0.5 py-1 sm:gap-1 sm:p-1.5",
                     hasData ? "border-border bg-card shadow-sm" : "border-border/40 bg-muted/10",
                     !isSelected && "hover:border-primary/40 hover:bg-primary/5",

@@ -106,10 +106,11 @@ export async function fetchMe(): Promise<{ user: User | null; settings: UserSett
   return api<{ user: User | null; settings: UserSettings | null }>("/api/auth/me");
 }
 
-export function useMe() {
+export function useMe(initialData?: { user: User | null; settings: UserSettings | null }) {
   return useQuery({
     queryKey: qk.me,
     queryFn: fetchMe,
+    initialData,
     staleTime: 30_000,
   });
 }
@@ -369,7 +370,39 @@ export function useMarkNotificationsRead() {
   return useMutation({
     mutationFn: (input: { ids?: string[]; all?: boolean }) =>
       api<{ ok: true }>("/api/notifications/read", { method: "POST", body: JSON.stringify(input) }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["notifications"] }),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: qk.notifications });
+      const prev = qc.getQueryData<{ notifications: AppNotification[]; unread: number }>(qk.notifications);
+      if (prev) {
+        const idSet = input.ids ? new Set(input.ids) : null;
+        const nextList = prev.notifications.map((n) =>
+          input.all || (idSet && idSet.has(n.id)) ? { ...n, isRead: true } : n
+        );
+        const nextUnread = nextList.reduce((acc, n) => acc + (n.isRead ? 0 : 1), 0);
+        qc.setQueryData(qk.notifications, { notifications: nextList, unread: nextUnread });
+      }
+      return { prev };
+    },
+    onError: (_err, _input, ctx) => {
+      if (ctx?.prev) qc.setQueryData(qk.notifications, ctx.prev);
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: qk.notifications }),
+  });
+}
+
+export function useClearNotifications() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ ok: true; deleted: number }>("/api/notifications", { method: "DELETE" }),
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: qk.notifications });
+      const prev = qc.getQueryData<{ notifications: AppNotification[]; unread: number }>(qk.notifications);
+      qc.setQueryData(qk.notifications, { notifications: [], unread: 0 });
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(qk.notifications, ctx.prev);
+    },
   });
 }
 

@@ -1,0 +1,21 @@
+# Ignore sandbox artifacts, local SQLite DB, and local env files
+.env
+.env.*
+!.env.example
+.git
+.next
+node_modules
+db/
+upload/
+tool-results/
+agent-ctx/
+.zscripts/
+tests/
+examples/
+download/
+mini-services/
+*.log
+package-lock.json
+android-app/
+/app.apk
+

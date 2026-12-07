@@ -6,24 +6,32 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useFinoraStore } from "@/lib/store";
-import { CalendarDays, CircleCheckBig, FileText, NotebookPen, Pencil, Repeat2 } from "lucide-react";
+import { CalendarDays, CircleCheckBig, FileText, Landmark, NotebookPen, Pencil, Repeat2 } from "lucide-react";
 
-function DetailRow({ icon: Icon, label, children }: { icon: typeof CalendarDays; label: string; children: React.ReactNode }) {
+function MetaTile({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: typeof CalendarDays;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex items-start gap-3 py-3 border-b border-border/50 last:border-0">
-      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground border border-border/60">
-        <Icon size={14} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-[0.68rem] uppercase tracking-wider text-muted-foreground">{label}</p>
-        <div className="mt-0.5 text-sm">{children}</div>
-      </div>
+    <div className="min-w-0 rounded-xl border border-border/70 bg-muted/25 p-3">
+      <p className="flex items-center gap-1.5 text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">
+        <Icon size={12} className="shrink-0 text-primary" aria-hidden="true" />
+        <span className="truncate">{label}</span>
+      </p>
+      <div className="mt-1.5 text-sm font-medium">{children}</div>
     </div>
   );
 }
 
 export function TransactionDetailsDialog({
-  transaction, open, onOpenChange,
+  transaction,
+  open,
+  onOpenChange,
 }: {
   transaction: Transaction | null;
   open: boolean;
@@ -36,13 +44,13 @@ export function TransactionDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto max-md:max-h-[94dvh]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center justify-between gap-3 pr-8">
-            <span className="truncate">{tx.description}</span>
-            <TxAmount type={tx.type} amount={tx.amount} />
+      <DialogContent className="flex w-full flex-col gap-0 overflow-hidden p-0 max-h-[90dvh] sm:max-w-md">
+        <DialogHeader className="border-b border-border/70 px-5 pt-5 pb-4 pr-12 text-left">
+          <DialogTitle className="flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate text-base font-semibold sm:text-lg">{tx.description}</span>
+            <TxAmount type={tx.type} amount={tx.amount} className="shrink-0 text-base sm:text-lg" />
           </DialogTitle>
-          <DialogDescription className="flex items-center gap-2 flex-wrap pt-1">
+          <DialogDescription className="flex flex-wrap items-center gap-2 pt-1.5">
             <TxTypeBadge type={tx.type} />
             {tx.recurringId && (
               <Badge variant="secondary" className="gap-1 rounded-full bg-primary/12 text-primary border-primary/25">
@@ -52,17 +60,49 @@ export function TransactionDetailsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="mt-1">
-          <DetailRow icon={CalendarDays} label="Date">{fin.date(tx.date)}</DetailRow>
-          <DetailRow icon={CircleCheckBig} label="Category / Source"><CategoryBadge category={tx.category} /></DetailRow>
-          <DetailRow icon={FileText} label="Description">{tx.description}</DetailRow>
-          <DetailRow icon={NotebookPen} label="Notes">{tx.notes ? tx.notes : <span className="text-muted-foreground">—</span>}</DetailRow>
-          <DetailRow icon={CalendarDays} label="Recorded">{fin.date(tx.createdAt)}</DetailRow>
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <MetaTile icon={CalendarDays} label="Date">
+              <span className="finora-numeric text-xs sm:text-sm">{fin.date(tx.date)}</span>
+            </MetaTile>
+            <MetaTile icon={CalendarDays} label="Recorded">
+              <span className="finora-numeric text-xs sm:text-sm">{fin.date(tx.createdAt)}</span>
+            </MetaTile>
+            <MetaTile icon={CircleCheckBig} label="Category">
+              <CategoryBadge category={tx.category} size={13} />
+            </MetaTile>
+            <MetaTile icon={Landmark} label={tx.accountName ? "Account" : "Type"}>
+              <span className="block truncate text-xs sm:text-sm">
+                {tx.accountName || (tx.type === "INCOME" ? "Income" : "Expense")}
+              </span>
+            </MetaTile>
+          </div>
+
+          <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
+            <p className="flex items-center gap-1.5 text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">
+              <FileText size={12} className="shrink-0 text-primary" aria-hidden="true" />
+              Description
+            </p>
+            <p className="mt-1 text-sm font-medium leading-snug break-words">{tx.description}</p>
+          </div>
+
+          {tx.notes ? (
+            <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
+              <p className="flex items-center gap-1.5 text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">
+                <NotebookPen size={12} className="shrink-0 text-primary" aria-hidden="true" />
+                Notes
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground leading-relaxed break-words">{tx.notes}</p>
+            </div>
+          ) : null}
         </div>
 
-        <div className="flex justify-end gap-2 mt-2 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="grid grid-cols-2 gap-2.5 border-t border-border/70 bg-background px-4 py-3.5 sm:px-5 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
+          <Button variant="outline" className="w-full" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
           <Button
-            variant="outline"
+            className="w-full font-semibold"
             onClick={() => {
               onOpenChange(false);
               openTxModal({ editTx: tx });
@@ -70,7 +110,6 @@ export function TransactionDetailsDialog({
           >
             <Pencil size={14} className="mr-1.5" /> Edit
           </Button>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
         </div>
       </DialogContent>
     </Dialog>

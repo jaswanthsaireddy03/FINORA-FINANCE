@@ -182,7 +182,7 @@ function SecuritySection() {
 
   return (
     <SectionCard icon={KeyRound} title="Security" description="Update your sign-in password">
-      <div className="grid gap-3 sm:gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-3">
         <div>
           <Label htmlFor="cur-pass">Current Password</Label>
           <div className="relative mt-1.5">
@@ -269,7 +269,7 @@ function FinancialPreferencesSection() {
 
   return (
     <SectionCard icon={BadgeIndianRupee} title="Financial Preferences" description="Currency, dates and balance defaults">
-      <div className="grid gap-3 sm:gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2">
         <div>
           <Label>Default Currency</Label>
           <Select value={currency} onValueChange={setCurrency}>

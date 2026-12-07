@@ -129,7 +129,7 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
           </div>
 
           {/* Custom range + selects + search */}
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {filters.preset === "custom" && (
               <div className="flex items-center gap-2">
                 <Input type="date" aria-label="From date" value={filters.from ?? ""} onChange={(e) => applyFilters({ from: e.target.value })} className="h-9 text-xs" />

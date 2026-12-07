@@ -12,7 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { CalendarClock, Pause, Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Pause, Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
+
+const PAGE_SIZE = 4;
 
 export function RecurringSection() {
   const { data: recurrings, isLoading } = useRecurring();
@@ -21,9 +23,13 @@ export function RecurringSection() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<Recurring | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Recurring | null>(null);
+  const [page, setPage] = useState(1);
   const fin = useFin();
 
   const list = recurrings ?? [];
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageItems = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const toggleActive = async (r: Recurring) => {
     try {
@@ -55,13 +61,50 @@ export function RecurringSection() {
     }
   };
 
+  const renderActions = (r: Recurring, compact: boolean) => {
+    const btnClass = compact ? "h-6 w-6" : "h-7 w-7";
+    const iconSize = compact ? 11 : 13;
+    return (
+      <>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={btnClass}
+          aria-label={r.isActive ? `Pause ${r.description}` : `Resume ${r.description}`}
+          onClick={() => void toggleActive(r)}
+          disabled={saveRecurring.isPending}
+        >
+          {r.isActive ? <Pause size={iconSize} /> : <Play size={iconSize} />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={btnClass}
+          aria-label={`Edit ${r.description}`}
+          onClick={() => { setEditItem(r); setModalOpen(true); }}
+        >
+          <Pencil size={iconSize} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(btnClass, "text-destructive hover:text-destructive")}
+          aria-label={`Delete ${r.description}`}
+          onClick={() => setDeleteTarget(r)}
+        >
+          <Trash2 size={iconSize} />
+        </Button>
+      </>
+    );
+  };
+
   return (
     <SectionCard
       icon={Repeat}
       title="Recurring Transactions"
       description="Automations that post on schedule"
       actions={
-        <Button size="sm" variant="outline" onClick={() => { setEditItem(null); setModalOpen(true); }}>
+        <Button size="sm" variant="outline" className="max-sm:w-full" onClick={() => { setEditItem(null); setModalOpen(true); }}>
           <Plus size={14} className="mr-1.5" /> New Recurring
         </Button>
       }
@@ -80,57 +123,95 @@ export function RecurringSection() {
           }
         />
       ) : (
-        <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-          {list.map((r) => (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-1">
+            {pageItems.map((r) => (
             <div key={r.id} className={cn(
-              "rounded-xl border p-3.5 group transition-colors",
+              "flex min-w-0 flex-col justify-between rounded-xl border p-2.5 sm:p-3.5 group transition-colors",
               r.isActive ? "border-border/70 bg-card/60" : "border-border/50 bg-muted/25 opacity-75"
             )}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-sm font-semibold truncate">{r.description}</p>
-                    <Badge variant="secondary" className="rounded-full gap-1 bg-primary/10 text-primary border-primary/25 text-[0.62rem]">
-                      <Repeat size={10} /> {FREQUENCY_LABELS[r.frequency]}
+              <div className="min-w-0">
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <p className="min-w-0 truncate text-xs sm:text-sm font-semibold">{r.description}</p>
+                  <span className={cn("shrink-0 text-xs sm:text-sm font-bold finora-numeric", r.type === "INCOME" ? "text-income" : "text-expense")}>
+                    {r.type === "INCOME" ? "+" : "−"}{fin.money(r.amount)}
+                  </span>
+                </div>
+
+                <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
+                    <CategoryBadge category={r.category} />
+                    <Badge variant="secondary" className="rounded-full gap-1 bg-primary/10 text-primary border-primary/25 text-[0.6rem] sm:text-[0.62rem]">
+                      <Repeat size={9} /> {FREQUENCY_LABELS[r.frequency]}
                     </Badge>
                     {!r.isActive && (
-                      <Badge variant="secondary" className="rounded-full bg-muted text-muted-foreground border-border text-[0.62rem]">
-                        <Pause size={10} className="mr-0.5" /> Paused
+                      <Badge variant="secondary" className="rounded-full bg-muted text-muted-foreground border-border text-[0.6rem] sm:text-[0.62rem]">
+                        <Pause size={9} className="mr-0.5" /> Paused
                       </Badge>
                     )}
                   </div>
-                  <div className="mt-1.5 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
-                    <CategoryBadge category={r.category} />
-                    <span className={cn("font-semibold finora-numeric", r.type === "INCOME" ? "text-income" : "text-expense")}>
-                      {r.type === "INCOME" ? "+" : "−"}{fin.money(r.amount)}
-                    </span>
+                  <div className="hidden sm:flex shrink-0 items-center gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                    {renderActions(r, false)}
                   </div>
                 </div>
-                <div className="flex gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
-                  <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={r.isActive ? `Pause ${r.description}` : `Resume ${r.description}`}
-                    onClick={() => void toggleActive(r)} disabled={saveRecurring.isPending}>
-                    {r.isActive ? <Pause size={13} /> : <Play size={13} />}
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Edit ${r.description}`} onClick={() => { setEditItem(r); setModalOpen(true); }}>
-                    <Pencil size={13} />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" aria-label={`Delete ${r.description}`} onClick={() => setDeleteTarget(r)}>
-                    <Trash2 size={13} />
-                  </Button>
+              </div>
+
+              <div className="mt-2 sm:mt-2.5 flex items-center justify-between gap-1.5 border-t border-border/50 pt-1.5 sm:pt-2 text-[0.62rem] sm:text-[0.68rem] text-muted-foreground">
+                <p className="flex min-w-0 items-center gap-1 truncate">
+                  <CalendarClock size={10} className="shrink-0 sm:h-3 sm:w-3" />
+                  {r.isActive ? (
+                    <span className="truncate">
+                      <span className="hidden sm:inline">Next: </span>
+                      <span className="text-foreground font-medium">
+                        <span className="sm:hidden">{formatDate(r.nextRunDate, "MMM dd")}</span>
+                        <span className="hidden sm:inline">{formatDate(r.nextRunDate, "MMM dd, yyyy")}</span>
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="truncate">
+                      <span className="sm:hidden">Paused</span>
+                      <span className="hidden sm:inline">Paused — resume to continue scheduling</span>
+                    </span>
+                  )}
+                  {r.lastRunDate && (
+                    <span className="hidden sm:inline truncate">· Last posted {formatDate(r.lastRunDate, "MMM dd, yyyy")}</span>
+                  )}
+                </p>
+                <div className="flex sm:hidden shrink-0 items-center">
+                  {renderActions(r, true)}
                 </div>
               </div>
-              <p className="mt-2 flex items-center gap-1.5 text-[0.68rem] text-muted-foreground">
-                <CalendarClock size={11} />
-                {r.isActive ? (
-                  <>Next: <span className="text-foreground font-medium">{formatDate(r.nextRunDate, "MMM dd, yyyy")}</span></>
-                ) : (
-                  <>Paused — resume to continue scheduling</>
-                )}
-                {r.lastRunDate && <> · Last posted {formatDate(r.lastRunDate, "MMM dd, yyyy")}</>}
-              </p>
             </div>
           ))}
-        </div>
+          </div>
+          {totalPages > 1 && (
+            <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-3">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 gap-1 px-2.5 text-xs"
+                onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
+                disabled={currentPage <= 1}
+              >
+                <ChevronLeft size={14} /> Prev
+              </Button>
+              <span className="text-xs text-muted-foreground finora-numeric">
+                Page <span className="font-semibold text-foreground">{currentPage}</span> of {totalPages}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 gap-1 px-2.5 text-xs"
+                onClick={() => setPage((p) => Math.min(totalPages, Math.min(p, totalPages) + 1))}
+                disabled={currentPage >= totalPages}
+              >
+                Next <ChevronRight size={14} />
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       <RecurringModal open={modalOpen} onOpenChange={setModalOpen} editRecurring={editItem} />

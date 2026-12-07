@@ -83,7 +83,7 @@ export function NetWorthTab({ actions }: { actions: SavingsActions }) {
         )}
       </SectionCard>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Assets list */}
         <SectionCard
           icon={ArrowUpRight}

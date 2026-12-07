@@ -201,15 +201,16 @@ export function TransactionsView() {
   const pageCount = Math.max(data?.pageCount ?? 1, 1);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-3 sm:space-y-6">
       {/* ---- Totals for the current filter ---- */}
-      <div className="space-y-2.5">
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+      <div className="space-y-2">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <TotalsChip
             label="Income"
             icon={TrendingUp}
             loading={isLoading}
             value={totals ? fin.money(totals.income) : "—"}
+            mobileValue={totals ? fin.money(totals.income, { decimals: 0 }) : "—"}
             valueClass="text-income"
             iconClass="bg-income/12 text-income border-income/25"
           />
@@ -218,6 +219,7 @@ export function TransactionsView() {
             icon={TrendingDown}
             loading={isLoading}
             value={totals ? fin.money(totals.expense) : "—"}
+            mobileValue={totals ? fin.money(totals.expense, { decimals: 0 }) : "—"}
             valueClass="text-expense"
             iconClass="bg-expense/12 text-expense border-expense/25"
           />
@@ -226,6 +228,7 @@ export function TransactionsView() {
             icon={Wallet}
             loading={isLoading}
             value={totals ? fin.money(totals.net) : "—"}
+            mobileValue={totals ? fin.money(totals.net, { decimals: 0 }) : "—"}
             valueClass={cn(
               totals && totals.net > 0 ? "text-income" : totals && totals.net < 0 ? "text-expense" : "text-foreground"
             )}
@@ -250,7 +253,7 @@ export function TransactionsView() {
         icon={Receipt}
         title="Transaction Ledger"
         description="Search, filter and manage every income and expense"
-        contentClassName="space-y-5"
+        contentClassName="space-y-3.5 sm:space-y-5"
       >
         {/* Toolbar — mobile: search + type segmented + filters sheet trigger */}
         <div className="space-y-2.5 md:hidden">
@@ -729,28 +732,34 @@ export function TransactionsView() {
 // ---------- compact totals chip ----------
 
 function TotalsChip({
-  label, icon: Icon, value, loading, valueClass, iconClass,
+  label, icon: Icon, value, mobileValue, loading, valueClass, iconClass,
 }: {
   label: string;
   icon: typeof TrendingUp;
   value: string;
+  mobileValue?: string;
   loading: boolean;
   valueClass: string;
   iconClass: string;
 }) {
   return (
-    <div className="rounded-xl border border-border/60 bg-card/60 p-3 min-w-0 sm:p-3.5">
+    <div className="rounded-xl border border-border/60 bg-card/60 p-2.5 min-w-0 sm:p-3.5">
       <div className="flex items-center gap-1.5 min-w-0">
         <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md border", iconClass)}>
           <Icon size={11} aria-hidden="true" />
         </span>
-        <p className="text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground truncate">{label}</p>
+        <p className="text-[0.62rem] sm:text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground truncate">{label}</p>
       </div>
       {loading ? (
         <Skeleton className="mt-2 h-6 w-20" />
       ) : (
-        <p className={cn("mt-1.5 text-sm font-bold finora-numeric truncate sm:text-base", valueClass)} title={value}>
-          {value}
+        <p className={cn("mt-1.5 text-[0.82rem] font-bold finora-numeric truncate sm:text-base", valueClass)} title={value}>
+          {mobileValue ? (
+            <>
+              <span className="sm:hidden">{mobileValue}</span>
+              <span className="hidden sm:inline">{value}</span>
+            </>
+          ) : value}
         </p>
       )}
     </div>

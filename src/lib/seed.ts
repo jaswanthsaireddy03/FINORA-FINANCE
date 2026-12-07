@@ -56,7 +56,7 @@ export async function checkBudgetNotifications(user: User, month: string) {
   if (utilization >= 50) {
     await createNotificationIfAbsent(
       user.id,
-      `budget-50-${month}`,
+      `budget-50-${user.id}-${month}`,
       "BUDGET",
       "Budget halfway mark",
       `You have used ${utilization.toFixed(0)}% of your ${month} budget (${fmt(spent)} of ${fmt(budget.limit)}).`
@@ -65,7 +65,7 @@ export async function checkBudgetNotifications(user: User, month: string) {
   if (utilization >= 80) {
     await createNotificationIfAbsent(
       user.id,
-      `budget-80-${month}`,
+      `budget-80-${user.id}-${month}`,
       "BUDGET",
       "Budget warning: 80% used",
       `You've spent ${fmt(spent)} of your ${fmt(budget.limit)} monthly budget (${utilization.toFixed(0)}%). Time to slow down.`
@@ -74,7 +74,7 @@ export async function checkBudgetNotifications(user: User, month: string) {
   if (utilization >= 100 && utilization < 110) {
     await createNotificationIfAbsent(
       user.id,
-      `budget-100-${month}`,
+      `budget-100-${user.id}-${month}`,
       "OVERSPEND",
       "Budget limit reached",
       `Your ${month} budget of ${fmt(budget.limit)} is fully used. Further spending goes over budget.`
@@ -83,7 +83,7 @@ export async function checkBudgetNotifications(user: User, month: string) {
   if (utilization >= 110) {
     await createNotificationIfAbsent(
       user.id,
-      `budget-over-${month}`,
+      `budget-over-${user.id}-${month}`,
       "OVERSPEND",
       "Over budget!",
       `You are ${fmt(spent - budget.limit)} over your ${month} budget (${utilization.toFixed(0)}% utilization).`
@@ -110,7 +110,7 @@ export async function maybeMonthlySummaryNotification(userId: string) {
   const fmt = (n: number) => formatMoney(n, settings.currency, { decimals: 0 });
   await createNotificationIfAbsent(
     userId,
-    `monthly-summary-${prev}`,
+    `monthly-summary-${userId}-${prev}`,
     "SUMMARY",
     `Monthly summary: ${prev}`,
     `Income ${fmt(income)} · Expenses ${fmt(expenses)} · ${net >= 0 ? "Saved" : "Net"} ${fmt(net)} across ${txs.length} transactions.`

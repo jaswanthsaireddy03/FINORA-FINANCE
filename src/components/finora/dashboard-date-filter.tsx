@@ -46,7 +46,7 @@ export function DashboardDateFilter({ month, onChange }: DashboardDateFilterProp
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+    <div className="flex flex-wrap items-center gap-1.5 max-sm:w-full sm:gap-2">
       <Button
         variant="outline"
         size="icon"
@@ -64,7 +64,7 @@ export function DashboardDateFilter({ month, onChange }: DashboardDateFilterProp
             type="button"
             aria-label={`Dashboard period ${formatMonth(month, true)}. Select a different month.`}
             className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:h-9",
+              "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 max-sm:flex-1 max-sm:justify-center sm:h-9",
               open && "bg-muted"
             )}
           >

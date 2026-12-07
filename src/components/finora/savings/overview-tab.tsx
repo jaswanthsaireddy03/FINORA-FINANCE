@@ -39,7 +39,7 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
   const { data: netWorthData } = useNetWorth();
 
   const entries = useMemo(() => recent?.entries ?? [], [recent]);
-  const goals = useMemo(() => (goalsData ?? []).slice(0, 3), [goalsData]);
+  const goals = useMemo(() => goalsData ?? [], [goalsData]);
   const insights = insightsData?.insights ?? [];
 
   return (
@@ -116,13 +116,13 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
         })()
       )}
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* ── Recent savings entries ── */}
         <SectionCard
           icon={Coins}
           title="Recent Savings Entries"
           description={`Deposits & withdrawals · ${formatMonth(month, true)}`}
-          actions={<Button size="sm" variant="outline" onClick={() => actions.setTab("history")}>View All</Button>}
+          actions={<Button size="sm" variant="outline" className="max-sm:w-full" onClick={() => actions.setTab("history")}>View All</Button>}
         >
           {entries.length === 0 ? (
             cleared ? (
@@ -147,7 +147,7 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
                   key={e.id}
                   type="button"
                   onClick={() => actions.openEntryModal({ edit: e })}
-                  className="flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  className="flex w-full min-w-0 items-center gap-3 rounded-lg px-1 py-2.5 text-left transition-colors hover:bg-muted/40"
                 >
                   <span className={cn(
                     "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
@@ -175,7 +175,7 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
           icon={Target}
           title="Savings Goals"
           description="Allocated savings, tracked separately from balances"
-          actions={<Button size="sm" variant="outline" onClick={() => actions.setTab("goals")}>Manage</Button>}
+          actions={<Button size="sm" variant="outline" className="max-sm:w-full" onClick={() => actions.setTab("goals")}>Manage</Button>}
         >
           {goals.length === 0 ? (
             <EmptyState
@@ -185,22 +185,47 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
               action={<Button size="sm" onClick={() => actions.openGoalEdit(null)}><Plus size={14} className="mr-1.5" /> New Goal</Button>}
             />
           ) : (
-            <div className="space-y-4">
-              {goals.map((g) => (
-                <button key={g.id} type="button" onClick={() => actions.openGoalFund(g)} className="block w-full rounded-lg px-1 py-1 text-left transition-colors hover:bg-muted/40">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-medium">{g.name}</span>
-                    <span className="shrink-0 text-xs font-semibold text-savings finora-numeric">
-                      {fin.money(g.savedAmount, { compact: true })} / {fin.money(g.targetAmount, { compact: true })}
-                    </span>
-                  </div>
-                  <Progress value={g.progress ?? 0} className="mt-2 h-1.5" />
-                  <div className="mt-1 flex items-center justify-between text-[0.65rem] text-muted-foreground">
-                    <span>{g.accountName ? `Linked: ${g.accountName}` : "No linked account"}</span>
-                    <span className="font-medium">{g.progress ?? 0}% funded</span>
-                  </div>
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-1 sm:gap-3">
+              {goals.map((g) => {
+                const pct = Math.min(100, g.progress ?? 0);
+                const remaining = Math.max(0, g.targetAmount - g.savedAmount);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => actions.openGoalFund(g)}
+                    className="flex w-full min-w-0 flex-col justify-between rounded-xl border border-border/70 bg-card/60 p-3 text-left transition-colors hover:bg-muted/40 sm:p-3.5"
+                  >
+                    <div className="w-full min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-xs font-semibold sm:text-sm">{g.name}</span>
+                        <span className="hidden shrink-0 text-xs font-semibold text-savings finora-numeric sm:inline">
+                          {fin.money(g.savedAmount, { decimals: 0 })} / {fin.money(g.targetAmount, { decimals: 0 })}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[0.68rem] text-muted-foreground finora-numeric sm:hidden">
+                        {fin.money(g.savedAmount, { compact: true, decimals: 0 })} / {fin.money(g.targetAmount, { compact: true, decimals: 0 })}
+                      </p>
+                      <p className="mt-0.5 hidden truncate text-[0.68rem] text-muted-foreground sm:block">
+                        {g.accountName ? `Linked: ${g.accountName}` : "No linked account"}
+                        {g.targetDate ? ` · by ${fin.date(g.targetDate)}` : ""}
+                      </p>
+                    </div>
+                    <div className="mt-2.5 w-full">
+                      <Progress value={pct} className="h-2 sm:h-1.5" />
+                      <div className="mt-1.5 flex items-center justify-between gap-1 text-[0.62rem] text-muted-foreground sm:text-[0.65rem]">
+                        <span className="shrink-0 font-semibold text-savings">
+                          {pct}%<span className="hidden sm:inline"> funded</span>
+                        </span>
+                        <span className="truncate finora-numeric">
+                          <span className="sm:hidden">{fin.money(remaining, { compact: true, decimals: 0 })} left</span>
+                          <span className="hidden sm:inline">{fin.money(remaining, { decimals: 0 })} to go</span>
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </SectionCard>
@@ -256,7 +281,7 @@ export function OverviewTab({ month, actions, cleared }: { month: string; action
             description="Record a few transactions, savings entries and accounts — insights appear automatically."
           />
         ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {insights.map((i) => (
               <div
                 key={i.id}

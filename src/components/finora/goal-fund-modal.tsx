@@ -100,19 +100,19 @@ export function GoalFundModal({ goal, open, onOpenChange }: { goal: Goal | null;
       size="md"
     >
       {/* Progress snapshot */}
-      <div className="rounded-xl border border-border/70 bg-muted/25 p-4">
+      <div className="rounded-xl border border-border/70 bg-muted/25 p-3 sm:p-4">
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Allocated so far</p>
-            <p className="mt-0.5 truncate text-lg font-bold finora-numeric">{fin.money(goal.savedAmount)}</p>
+            <p className="text-[0.7rem] sm:text-xs text-muted-foreground">Allocated so far</p>
+            <p className="mt-0.5 truncate text-base sm:text-lg font-bold finora-numeric">{fin.money(goal.savedAmount)}</p>
           </div>
           <div className="text-right shrink-0">
-            <p className="text-xs text-muted-foreground">Target</p>
+            <p className="text-[0.7rem] sm:text-xs text-muted-foreground">Target</p>
             <p className="mt-0.5 text-sm font-semibold finora-numeric">{fin.money(goal.targetAmount)}</p>
           </div>
         </div>
-        <Progress value={progress} className="mt-3 h-2" />
-        <div className="mt-2 flex items-center justify-between text-xs">
+        <Progress value={progress} className="mt-2.5 h-2 sm:mt-3" />
+        <div className="mt-1.5 flex items-center justify-between text-xs sm:mt-2">
           <span className="font-semibold text-savings">{progress}% funded</span>
           <span className="text-muted-foreground finora-numeric">{fin.money(remaining)} to go</span>
         </div>
@@ -131,7 +131,7 @@ export function GoalFundModal({ goal, open, onOpenChange }: { goal: Goal | null;
               onClick={() => form.setValue("type", t)}
               disabled={t === "WITHDRAWAL" && goal.savedAmount <= 0}
               className={cn(
-                "flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed",
+                "flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed sm:px-4 sm:py-3 sm:text-sm",
                 t === "CONTRIBUTION"
                   ? active
                     ? "border-savings/60 bg-savings/12 text-savings shadow-md shadow-savings/10"
@@ -141,40 +141,40 @@ export function GoalFundModal({ goal, open, onOpenChange }: { goal: Goal | null;
                     : "border-border text-muted-foreground hover:border-expense/40 hover:text-expense"
               )}
             >
-              {t === "CONTRIBUTION" ? <ArrowDownToLine size={16} /> : <ArrowUpFromLine size={16} />}
+              {t === "CONTRIBUTION" ? <ArrowDownToLine size={15} /> : <ArrowUpFromLine size={15} />}
               {t === "CONTRIBUTION" ? "Add Money" : "Withdraw"}
             </button>
           );
         })}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <div>
-          <Label htmlFor="gf-amount">Amount <span className="text-destructive">*</span></Label>
-          <div className="relative mt-1.5">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-semibold pointer-events-none">
+          <Label htmlFor="gf-amount" className="text-xs sm:text-sm">Amount <span className="text-destructive">*</span></Label>
+          <div className="relative mt-1 sm:mt-1.5">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm font-semibold pointer-events-none">
               {getCurrencySymbol(fin.currency)}
             </span>
-            <Input id="gf-amount" inputMode="decimal" placeholder="0.00" className="pl-9 finora-numeric" {...form.register("amount")} />
+            <Input id="gf-amount" inputMode="decimal" placeholder="0.00" className="pl-7 sm:pl-8 finora-numeric" {...form.register("amount")} />
           </div>
           {err("amount")}
         </div>
         <div>
-          <Label htmlFor="gf-date">Date <span className="text-destructive">*</span></Label>
-          <Input id="gf-date" type="date" className="mt-1.5" {...form.register("date")} />
+          <Label htmlFor="gf-date" className="text-xs sm:text-sm">Date <span className="text-destructive">*</span></Label>
+          <Input id="gf-date" type="date" className="mt-1 sm:mt-1.5" {...form.register("date")} />
           {err("date")}
         </div>
       </div>
 
       <div>
-        <Label htmlFor="gf-notes">Notes <span className="text-muted-foreground font-normal">(optional)</span></Label>
-        <Textarea id="gf-notes" rows={2} placeholder="e.g. Bonus allocation" className="mt-1.5 resize-none" {...form.register("notes")} />
+        <Label htmlFor="gf-notes" className="text-xs sm:text-sm">Notes <span className="text-muted-foreground font-normal">(optional)</span></Label>
+        <Textarea id="gf-notes" rows={1} placeholder="e.g. Bonus allocation" className="mt-1 min-h-9 resize-none py-2 sm:mt-1.5" {...form.register("notes")} />
       </div>
 
       {/* Goal-wise savings history */}
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Allocation History</p>
-        <div className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-border/70 bg-muted/15 p-1.5">
+        <p className="text-[0.68rem] font-semibold uppercase tracking-wider text-muted-foreground sm:text-xs">Allocation History</p>
+        <div className="mt-1.5 max-h-36 overflow-y-auto rounded-xl border border-border/70 bg-muted/15 p-1.5 sm:mt-2 sm:max-h-44">
           {isLoading ? (
             <div className="space-y-2 p-2">{[0, 1].map((i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
           ) : !history || history.transactions.length === 0 ? (

@@ -94,7 +94,7 @@ export function notifyBillDue(userId: string, bill: Pick<RecurringBill, "id" | "
 export function notifySavingsDrop(userId: string, month: string, pctDrop: number, amountDrop: number, currency: string) {
   return notify(
     userId,
-    `savdrop-${month}`,
+    `savdrop-${userId}-${month}`,
     "SAVINGS",
     "Savings decreased significantly",
     `Your total savings fell by ${pctDrop.toFixed(0)}% (${formatMoney(Math.abs(amountDrop), currency)}) since the start of ${month}.`

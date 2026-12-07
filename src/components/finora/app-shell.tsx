@@ -15,7 +15,7 @@
 // All views and data flow are identical on both presentations — the same
 // components, hooks and stores render inside <main>.
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
@@ -38,6 +38,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
   BarChart3, Coins, LayoutDashboard, LogOut, Moon, PiggyBank, Plus, Receipt, Settings as SettingsIcon,
@@ -211,6 +212,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: (v: View) => void }) {
 
 /** Header avatar dropdown: the mobile home for Profile, Settings, theme and Sign out. */
 function MobileProfileMenu() {
+  const [open, setOpen] = useState(false);
   const user = useFinoraStore((s) => s.user);
   const setView = useFinoraStore((s) => s.setView);
   const { theme, setTheme } = useTheme();
@@ -222,49 +224,92 @@ function MobileProfileMenu() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
     updateSettings.mutate({ theme: next });
+    setOpen(false);
+  };
+
+  const goSettings = () => {
+    setOpen(false);
+    setView("settings");
   };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Account menu"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card/70 transition-colors hover:border-primary/40"
-        >
-          <Avatar className="h-7.5 w-7.5">
-            {user?.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={user.name} /> : null}
-            <AvatarFallback className="bg-primary/15 text-primary font-semibold text-xs">
-              {user ? initials(user.name) : "?"}
-            </AvatarFallback>
-          </Avatar>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="min-w-0">
-          <span className="block truncate text-sm font-medium">{user?.name}</span>
-          <span className="block truncate text-xs font-normal text-muted-foreground">{user?.email}</span>
-          <span className="mt-0.5 block text-[0.65rem] font-normal text-muted-foreground">
-            {fin.currency} · member since {user ? new Date(user.createdAt).getFullYear() : ""}
-          </span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => setView("settings")}>
-          <User2 size={15} /> Profile
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setView("settings")}>
-          <SettingsIcon size={15} /> Settings
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={toggleTheme}>
-          {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-          {theme === "dark" ? "Light Mode" : "Dark Mode"}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void signOut()} className="text-destructive focus:text-destructive">
-          <LogOut size={15} /> Sign Out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Account menu"
+        aria-expanded={open}
+        className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card/70 transition-colors hover:border-primary/40 active:scale-95"
+      >
+        <Avatar className="h-7.5 w-7.5">
+          {user?.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={user.name} /> : null}
+          <AvatarFallback className="bg-primary/15 text-primary font-semibold text-xs">
+            {user ? initials(user.name) : "?"}
+          </AvatarFallback>
+        </Avatar>
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex w-full flex-col gap-0 overflow-hidden p-0 border-border bg-card shadow-2xl">
+          <DialogTitle className="sr-only">Account menu</DialogTitle>
+          <DialogDescription className="sr-only">
+            Profile, settings, appearance, and sign out options.
+          </DialogDescription>
+
+          <div className="flex items-center gap-3 border-b border-border/80 px-5 pt-5 pb-4 pr-12">
+            <Avatar className="h-11 w-11 rounded-xl border border-border">
+              {user?.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={user.name} /> : null}
+              <AvatarFallback className="rounded-xl bg-primary/15 text-primary font-semibold text-sm">
+                {user ? initials(user.name) : "?"}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">{user?.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+              <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
+                {fin.currency} · member since {user ? new Date(user.createdAt).getFullYear() : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-1 p-3 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={goSettings}
+              className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition-colors hover:bg-muted/60 active:bg-muted"
+            >
+              <User2 size={17} className="text-primary" /> Profile
+            </button>
+            <button
+              type="button"
+              onClick={goSettings}
+              className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition-colors hover:bg-muted/60 active:bg-muted"
+            >
+              <SettingsIcon size={17} className="text-primary" /> Settings
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium transition-colors hover:bg-muted/60 active:bg-muted"
+            >
+              {theme === "dark" ? <Sun size={17} className="text-savings" /> : <Moon size={17} className="text-primary" />}
+              {theme === "dark" ? "Light Mode" : "Dark Mode"}
+            </button>
+            <div className="my-1.5 border-t border-border/60" />
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                void signOut();
+              }}
+              className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 active:bg-destructive/15"
+            >
+              <LogOut size={17} /> Sign Out
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -306,6 +351,15 @@ export function AppShell() {
 
   const meta = VIEW_META[view];
 
+  // Clear any orphaned body pointer-events lock left behind by a modal/menu
+  // when switching views on mobile WebView.
+  useEffect(() => {
+    const hasOpenOverlay = document.querySelector('[data-state="open"][role="dialog"], [data-state="open"][role="menu"]');
+    if (!hasOpenOverlay && document.body.style.pointerEvents === "none") {
+      document.body.style.pointerEvents = "";
+    }
+  }, [view]);
+
   const ViewComponent = useMemo(
     () => ({
       dashboard: DashboardView,
@@ -325,7 +379,7 @@ export function AppShell() {
         <SidebarContent />
       </aside>
 
-      <div className="lg:pl-64 flex min-h-screen flex-col">
+      <div className="lg:pl-64 flex min-h-screen min-w-0 flex-col">
         {/* Mobile header — logo, notifications, profile menu */}
         <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-border bg-background/90 px-4 backdrop-blur-md">
           <button
@@ -340,7 +394,7 @@ export function AppShell() {
             <p className="truncate text-sm font-semibold leading-tight">{meta.title}</p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            <NotificationsBell />
+            <NotificationsBell variant="mobile" />
             <MobileProfileMenu />
           </div>
         </header>
@@ -354,7 +408,7 @@ export function AppShell() {
             </p>
           </div>
           <div className="flex items-center gap-2.5">
-            <NotificationsBell />
+            <NotificationsBell variant="desktop" />
             <Button onClick={() => openTxModal()} className="font-semibold shadow-lg shadow-primary/20" aria-label="Add transaction">
               <span>Add Transaction</span>
             </Button>
@@ -363,8 +417,8 @@ export function AppShell() {
 
         {/* Main content — bottom padding clears the fixed mobile tab bar + FAB
          * (and the safe-area inset) so nothing is ever hidden behind it. */}
-        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8 w-full max-w-[1600px] mx-auto">
-          <div key={view} className="finora-fade-up">
+        <main className="flex-1 min-w-0 overflow-x-clip px-4 py-4 sm:px-6 sm:py-6 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8 w-full max-w-[1600px] mx-auto">
+          <div key={view} className="finora-fade-up min-w-0">
             <ViewComponent />
           </div>
         </main>

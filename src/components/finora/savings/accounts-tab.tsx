@@ -9,11 +9,14 @@ import { ConfirmDialog, EmptyState, SectionCard, useFin } from "@/components/fin
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ACCOUNT_TYPE_LABELS, ACCOUNT_PURPOSE_LABELS } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AccountTransferInfo, BankAccountInfo } from "@/lib/types";
-import { ArrowRight, Eye, Landmark, Pencil, PiggyBank, Plus, Trash2, Wallet } from "lucide-react";
+import { ArrowRight, Eye, Landmark, MoreVertical, Pencil, PiggyBank, Plus, Trash2, Wallet } from "lucide-react";
 import type { SavingsActions } from "@/components/finora/savings/overview-tab";
 
 const TYPE_ICONS: Record<string, typeof Landmark> = {
@@ -103,23 +106,23 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
         title="Combined Balance"
         description={`${data?.totals.activeCount ?? 0} active · ${accounts.length} total tracked account${accounts.length === 1 ? "" : "s"}`}
         actions={
-          <>
-            <Button size="sm" variant="outline" onClick={() => actions.openTransferModal()}><ArrowRight size={14} className="mr-1.5" /> Transfer</Button>
-            <Button size="sm" onClick={() => actions.openAccountModal()}><Plus size={14} className="mr-1.5" /> New Account</Button>
-          </>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => actions.openTransferModal()}><ArrowRight size={14} className="mr-1.5" /> Transfer</Button>
+            <Button size="sm" className="w-full sm:w-auto" onClick={() => actions.openAccountModal()}><Plus size={14} className="mr-1.5" /> New Account</Button>
+          </div>
         }
       >
         {isLoading ? (
           <Skeleton className="h-10 w-44" />
         ) : (
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            <div>
-              <p className="text-2xl font-bold finora-numeric">{fin.money(data?.totals.combined ?? 0)}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Total across all accounts</p>
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-x-6 sm:gap-y-2">
+            <div className="min-w-0">
+              <p className="truncate text-lg font-bold finora-numeric sm:text-2xl">{fin.money(data?.totals.combined ?? 0)}</p>
+              <p className="mt-0.5 text-[0.68rem] text-muted-foreground sm:text-xs">Total across all accounts</p>
             </div>
-            <div>
-              <p className="text-lg font-bold finora-numeric text-savings">{fin.money(data?.totals.savings ?? 0)}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">In savings accounts</p>
+            <div className="min-w-0">
+              <p className="truncate text-base font-bold finora-numeric text-savings sm:text-lg">{fin.money(data?.totals.savings ?? 0)}</p>
+              <p className="mt-0.5 text-[0.68rem] text-muted-foreground sm:text-xs">In savings accounts</p>
             </div>
           </div>
         )}
@@ -127,7 +130,7 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
 
       {/* Account cards */}
       {isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-44 rounded-xl" />)}</div>
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36 sm:h-44 rounded-xl" />)}</div>
       ) : accounts.length === 0 ? (
         <EmptyState
           icon={Landmark}
@@ -136,52 +139,113 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
           action={<Button size="sm" onClick={() => actions.openAccountModal()}><Plus size={14} className="mr-1.5" /> Add Account</Button>}
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {accounts.map((a) => {
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
+          {accounts.map((a, i) => {
             const Icon = TYPE_ICONS[a.type] ?? Landmark;
+            const isOddLast = accounts.length % 2 === 1 && i === accounts.length - 1;
             return (
               <div key={a.id} className={cn(
-                "finora-card-glow flex flex-col rounded-xl border bg-card p-4",
+                "finora-card-glow flex min-w-0 flex-col justify-between rounded-xl border bg-card p-3 sm:p-4",
+                isOddLast && "col-span-2 sm:col-span-1",
                 a.status === "INACTIVE" ? "border-border/50 opacity-70" : "border-border/70"
               )}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border",
-                      a.isSavings ? "bg-savings/12 text-savings border-savings/25" : "bg-primary/12 text-primary border-primary/25"
-                    )}>
-                      <Icon size={16} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{a.name}</p>
-                      <p className="truncate text-[0.68rem] text-muted-foreground">
-                        {a.bankName || ACCOUNT_TYPE_LABELS[a.type]}{a.last4 ? ` · ••••${a.last4}` : ""}
-                      </p>
+                <div>
+                  <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+                    <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                      <span className={cn(
+                        "flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg border",
+                        a.isSavings ? "bg-savings/12 text-savings border-savings/25" : "bg-primary/12 text-primary border-primary/25"
+                      )}>
+                        <Icon size={14} className="sm:h-4 sm:w-4" />
+                      </span>
+                      <div className={cn("min-w-0", !isOddLast && "hidden sm:block")}>
+                        <p className="truncate text-xs sm:text-sm font-semibold">{a.name}</p>
+                        <p className="truncate text-[0.62rem] sm:text-[0.68rem] text-muted-foreground">
+                          {a.bankName || ACCOUNT_TYPE_LABELS[a.type]}{a.last4 ? ` · ••••${a.last4}` : ""}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Desktop badges */}
+                    <div className="hidden shrink-0 flex-col items-end gap-1 sm:flex">
+                      {a.isSavings && <Badge className="rounded-full bg-savings/12 text-savings border-savings/25 text-[0.6rem]">Savings</Badge>}
+                      {a.status === "INACTIVE" && <Badge variant="secondary" className="rounded-full text-[0.6rem]">Inactive</Badge>}
+                    </div>
+
+                    {/* Mobile kebab menu */}
+                    <div className="sm:hidden">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" aria-label={`Actions for ${a.name}`}>
+                            <MoreVertical size={14} />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-36">
+                          <DropdownMenuItem onClick={() => actions.openAccountDetail(a)}>
+                            <Eye size={13} className="mr-2" /> Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => actions.openAccountModal(a)}>
+                            <Pencil size={13} className="mr-2" /> Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => (a.status === "ACTIVE" ? setDeactivateTarget({ id: a.id, name: a.name }) : void toggleStatus(a.id, true))}>
+                            {a.status === "ACTIVE" ? "Deactivate" : "Reactivate"}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTarget(a)}>
+                            <Trash2 size={13} className="mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    {a.isSavings && <Badge className="rounded-full bg-savings/12 text-savings border-savings/25 text-[0.6rem]">Savings</Badge>}
-                    {a.status === "INACTIVE" && <Badge variant="secondary" className="rounded-full text-[0.6rem]">Inactive</Badge>}
+
+                  {/* Mobile title + subtitle for 2-column paired cards */}
+                  {!isOddLast && (
+                    <button
+                      type="button"
+                      onClick={() => actions.openAccountDetail(a)}
+                      className="mt-2 block w-full min-w-0 text-left sm:hidden"
+                    >
+                      <p className="truncate text-xs font-semibold">{a.name}</p>
+                      <p className="truncate text-[0.62rem] text-muted-foreground">
+                        {a.bankName || ACCOUNT_TYPE_LABELS[a.type]}{a.last4 ? ` · ••••${a.last4}` : ""}
+                      </p>
+                    </button>
+                  )}
+
+                  <div className={cn(
+                    "mt-2 sm:mt-3",
+                    isOddLast && "max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3"
+                  )}>
+                    <p className={cn("truncate text-base sm:text-xl font-bold finora-numeric", a.balance < 0 && "text-destructive")} title={fin.money(a.balance)}>
+                      {fin.money(a.balance)}
+                    </p>
+                    <p className="mt-0.5 truncate text-[0.6rem] sm:text-[0.65rem] text-muted-foreground">
+                      <span className={cn(!isOddLast && "hidden sm:inline")}>{ACCOUNT_PURPOSE_LABELS[a.purpose]} · </span>
+                      +{fin.money(a.credits, { compact: true, decimals: 0 })} / −{fin.money(a.debits, { compact: true, decimals: 0 })}
+                    </p>
                   </div>
+
+                  {a.minBalance != null && a.balance < a.minBalance && (
+                    <p className="mt-2 rounded-lg bg-destructive/10 px-2 py-1 text-[0.6rem] font-medium text-destructive sm:px-2.5 sm:py-1.5 sm:text-[0.65rem]">
+                      Min: {fin.money(a.minBalance, { decimals: 0 })}
+                    </p>
+                  )}
                 </div>
 
-                <p className={cn("mt-3 text-xl font-bold finora-numeric", a.balance < 0 && "text-destructive")} title={fin.money(a.balance)}>
-                  {fin.money(a.balance)}
-                </p>
-                <p className="mt-0.5 text-[0.65rem] text-muted-foreground">
-                  {ACCOUNT_PURPOSE_LABELS[a.purpose]} · credits {fin.money(a.credits, { compact: true })} · debits {fin.money(a.debits, { compact: true })}
-                </p>
+                {/* Mobile compact footer */}
+                <button
+                  type="button"
+                  onClick={() => actions.openAccountDetail(a)}
+                  className="mt-2.5 flex w-full items-center justify-between border-t border-border/50 pt-1.5 text-[0.62rem] text-muted-foreground sm:hidden"
+                >
+                  <span className={cn("font-medium", a.isSavings ? "text-savings" : a.status === "INACTIVE" ? "text-muted-foreground" : "text-foreground/70")}>
+                    {a.status === "INACTIVE" ? "Inactive" : a.isSavings ? "Savings" : ACCOUNT_PURPOSE_LABELS[a.purpose]}
+                  </span>
+                  <span className="font-medium text-primary">Details →</span>
+                </button>
 
-                {a.minBalance != null && a.balance < a.minBalance && (
-                  <p className="mt-2 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-[0.65rem] font-medium text-destructive">
-                    Below minimum: {fin.money(a.minBalance)}
-                  </p>
-                )}
-
-                {/* 2×2 button grid at every size: four actions never fit one row
-                    * inside these cards, so equal-width cells look deliberate on
-                    * both mobile and desktop instead of an uneven 3+1 wrap. */}
-                <div className="mt-auto grid grid-cols-2 gap-1.5 border-t border-border/60 pt-3" style={{ marginTop: "auto" }}>
+                {/* Desktop 2×2 button grid */}
+                <div className="mt-auto hidden grid-cols-2 gap-1.5 border-t border-border/60 pt-3 sm:grid" style={{ marginTop: "auto" }}>
                   <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => actions.openAccountDetail(a)}>
                     <Eye size={13} className="mr-1" /> Details
                   </Button>
@@ -217,7 +281,7 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
         icon={ArrowRight}
         title="Recent Transfers"
         description="Internal moves — never income, never expenses"
-        actions={<Button size="sm" variant="outline" onClick={() => actions.openTransferModal()}><Plus size={14} className="mr-1.5" /> New Transfer</Button>}
+        actions={<Button size="sm" variant="outline" className="max-sm:w-full" onClick={() => actions.openTransferModal()}><Plus size={14} className="mr-1.5" /> New Transfer</Button>}
       >
         {transfersLoading ? (
           <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div>
@@ -270,7 +334,7 @@ export function TransferRow({ transfer, onClick }: { transfer: AccountTransferIn
       type="button"
       onClick={onClick}
       disabled={transfer.status === "CANCELLED"}
-      className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-muted/40 disabled:opacity-60"
+      className="flex w-full min-w-0 items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-muted/40 disabled:opacity-60"
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
         <ArrowRight size={15} />

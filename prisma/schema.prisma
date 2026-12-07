@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -43,7 +43,7 @@ model UserSettings {
   dateFormat     String @default("MMM dd, yyyy")
   firstDayOfWeek Int    @default(1)
   defaultPeriod  String @default("thisMonth")
-  theme          String @default("dark")
+  theme          String @default("light")
   openingBalance Float  @default(0)
   lowBalanceThreshold   Float @default(0) // global low-balance alert (0 = off)
   largeExpenseThreshold Float @default(0) // large-expense alert (0 = off)

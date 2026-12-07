@@ -55,13 +55,13 @@ export function GoalsTab({ actions }: { actions: SavingsActions }) {
           action={<Button size="sm" onClick={() => actions.openGoalEdit(null)}><Plus size={14} className="mr-1.5" /> Create Goal</Button>}
         />
       ) : (
-        <div className="grid gap-3.5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
           {list.map((g) => {
             const progress = g.progress ?? 0;
             const complete = progress >= 100;
             return (
               <div key={g.id} className={cn(
-                "flex flex-col rounded-xl border p-4 transition-colors",
+                "flex min-w-0 flex-col rounded-xl border p-4 transition-colors",
                 complete ? "border-savings/40 bg-savings/8" : "border-border/70 bg-card"
               )}>
                 <div className="flex items-start justify-between gap-3">

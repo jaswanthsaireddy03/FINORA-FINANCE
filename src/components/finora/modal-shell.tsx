@@ -83,19 +83,19 @@ export function ModalShell({
           className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto]"
         >
           {/* ── Row 1: Header ── */}
-          <DialogHeader className="border-b border-border/70 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
-            <DialogTitle className="flex items-center gap-2.5 pr-8 text-lg">
-              <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border", iconClassName)}>
+          <DialogHeader className="border-b border-border/70 px-4 pt-4 pb-3.5 text-left sm:px-6 sm:pt-6 sm:pb-4">
+            <DialogTitle className="flex items-center gap-2.5 pr-8 text-base sm:text-lg">
+              <span className={cn("flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border", iconClassName)}>
                 {icon}
               </span>
               {title}
             </DialogTitle>
-            {description ? <DialogDescription className="mt-1.5 text-xs leading-relaxed">{description}</DialogDescription> : null}
+            {description ? <DialogDescription className="mt-1 text-xs leading-relaxed sm:mt-1.5">{description}</DialogDescription> : null}
           </DialogHeader>
 
           {/* ── Row 2: scrollable body ── */}
           <div className="relative min-h-0">
-            <div className="h-full space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6" onFocus={keepVisible}>
+            <div className="h-full space-y-3.5 overflow-y-auto overscroll-contain px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5" onFocus={keepVisible}>
               {children}
             </div>
             <div
@@ -105,16 +105,30 @@ export function ModalShell({
           </div>
 
           {/* ── Row 3: pinned footer ── */}
-          <div className="flex items-center justify-end gap-2.5 border-t border-border/70 bg-background px-5 py-4 sm:px-6 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div
+            className={cn(
+              "gap-2.5 border-t border-border/70 bg-background px-4 py-3.5 sm:px-6 sm:py-4 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))]",
+              footerExtra
+                ? "flex flex-wrap items-center justify-end"
+                : "grid grid-cols-2 sm:flex sm:items-center sm:justify-end"
+            )}
+          >
             {footerExtra}
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => onOpenChange(false)}
+              disabled={pending}
+              className={!footerExtra ? "w-full max-sm:border max-sm:border-border/70 max-sm:bg-muted/30 sm:w-auto" : undefined}
+            >
               {cancelLabel}
             </Button>
             <Button
               type="submit"
               disabled={submitDisabled || pending}
               className={cn(
-                "min-w-32 font-semibold",
+                "font-semibold sm:min-w-32",
+                !footerExtra && "w-full sm:w-auto",
                 submitVariant === "destructive" &&
                   "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/30"
               )}
