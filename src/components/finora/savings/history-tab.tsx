@@ -4,7 +4,8 @@
 // preset + custom ranges, account/type filters, desktop table / mobile cards,
 // pagination, CSV export and day/week/month/year summaries.
 import { useMemo, useState } from "react";
-import { useAccounts, useSavingsEntries, savingsExportUrl, type SavingsActions } from "@/lib/hooks";
+import { useAccounts, useSavingsEntries, savingsExportUrl } from "@/lib/hooks";
+import type { SavingsActions } from "@/components/finora/savings/overview-tab";
 import { downloadFile } from "@/lib/api";
 import { EmptyState, SectionCard, useFin } from "@/components/finora/shared";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,6 @@ import { ArrowDownLeft, ArrowUpRight, CalendarRange, Coins, Download, Pencil, Pl
 import { useDeleteSavingsEntry } from "@/lib/hooks";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/finora/shared";
-import { ClearSavingsDataSection } from "@/components/finora/savings/clear-savings-dialog";
 
 const PRESETS: { value: NonNullable<SavingsEntryFilters["preset"]>; label: string }[] = [
   { value: "today", label: "Today" },
@@ -27,7 +27,7 @@ const PRESETS: { value: NonNullable<SavingsEntryFilters["preset"]>; label: strin
   { value: "lastMonth", label: "Last Month" },
   { value: "thisYear", label: "This Year" },
   { value: "all", label: "All Time" },
-  { value: "custom", label: "Custom" },
+  { value: "custom", label: "Date Range" },
 ];
 
 export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsActions; cleared?: boolean; onCleared?: () => void }) {
@@ -107,9 +107,9 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
       >
         {/* ── Filters ── */}
         <div className="space-y-2.5 sm:space-y-3">
-          {/* Preset chips */}
-          <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="tablist" aria-label="Date range">
-            {PRESETS.map((p) => (
+          {/* Preset chips — 2 balanced rows on mobile (4 top + 3 bottom), inline on desktop */}
+          <div className="grid grid-cols-12 gap-1.5 sm:flex sm:flex-wrap" role="tablist" aria-label="Date range">
+            {PRESETS.map((p, i) => (
               <button
                 key={p.value}
                 type="button"
@@ -117,7 +117,8 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
                 aria-selected={filters.preset === p.value}
                 onClick={() => applyFilters({ preset: p.value })}
                 className={cn(
-                  "whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                  "truncate whitespace-nowrap rounded-full border px-2 py-1.5 text-center text-[0.7rem] font-medium transition-colors sm:px-3 sm:text-xs",
+                  i < 4 ? "col-span-3" : "col-span-4",
                   filters.preset === p.value
                     ? "border-primary/50 bg-primary/12 text-primary"
                     : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
@@ -131,10 +132,15 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
           {/* Custom range + selects + search */}
           <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
             {filters.preset === "custom" && (
-              <div className="col-span-2 flex items-center gap-2 lg:col-span-1">
-                <Input type="date" aria-label="From date" value={filters.from ?? ""} onChange={(e) => applyFilters({ from: e.target.value })} className="h-9 text-xs" />
-                <span className="text-xs text-muted-foreground">→</span>
-                <Input type="date" aria-label="To date" value={filters.to ?? ""} onChange={(e) => applyFilters({ to: e.target.value })} className="h-9 text-xs" />
+              <div className="col-span-2 grid grid-cols-2 gap-2 lg:col-span-2">
+                <div>
+                  <span className="mb-1 block text-[0.65rem] font-medium text-muted-foreground">From date</span>
+                  <Input type="date" aria-label="From date" value={filters.from ?? ""} onChange={(e) => applyFilters({ from: e.target.value })} className="h-9 text-xs" />
+                </div>
+                <div>
+                  <span className="mb-1 block text-[0.65rem] font-medium text-muted-foreground">To date</span>
+                  <Input type="date" aria-label="To date" value={filters.to ?? ""} onChange={(e) => applyFilters({ to: e.target.value })} className="h-9 text-xs" />
+                </div>
               </div>
             )}
             <Select value={filters.accountId || "all"} onValueChange={(v) => applyFilters({ accountId: v === "all" ? "" : v })}>
@@ -147,12 +153,12 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
             <Select value={filters.type ?? "ALL"} onValueChange={(v) => applyFilters({ type: v as SavingsEntryFilters["type"] })}>
               <SelectTrigger className="h-9 w-full text-xs" aria-label="Filter by type"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">Deposits & withdrawals</SelectItem>
+                <SelectItem value="ALL">All types</SelectItem>
                 <SelectItem value="DEPOSIT">Deposits only</SelectItem>
                 <SelectItem value="WITHDRAWAL">Withdrawals only</SelectItem>
               </SelectContent>
             </Select>
-            <div className={cn("relative col-span-2", filters.preset === "custom" ? "lg:col-span-1" : "lg:col-span-2")}>
+            <div className="relative col-span-2 lg:col-span-2">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               <Input
                 placeholder="Search description or notes…"
@@ -325,9 +331,6 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
         onConfirm={() => void confirmDelete()}
         loading={deleteEntry.isPending}
       />
-
-      {/* ── Danger zone (Clear All Savings Data — Savings tab only) ── */}
-      <ClearSavingsDataSection onCleared={onCleared} />
     </div>
   );
 }

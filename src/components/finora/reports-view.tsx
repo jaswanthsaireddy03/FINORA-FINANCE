@@ -10,11 +10,12 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { useMonthlySummary, useReports, type ReportRangeInput } from "@/lib/hooks";
-import { downloadFile } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
-  addMonths, computeReportRange, formatDate, formatMonth, getCurrencySymbol, localMonthKey,
+  addMonths, computeReportRange, formatDate, formatMonth, localMonthKey,
   type RangeKey,
 } from "@/lib/format";
+import { generateMonthlyExcel, generateMonthlyPdf, type MonthlyExportBundle } from "@/lib/monthly-export";
 import { CategoryBadge, EmptyState, SectionCard, StatCard, useFin } from "@/components/finora/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -237,19 +238,16 @@ export function ReportsView() {
       : { key, dir: key === "name" ? "asc" : "desc" }));
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-3.5 sm:space-y-6">
       {/* ---- Period filter bar ---- */}
       <section
         aria-label="Report period filter"
-        className="rounded-xl border border-border/70 bg-card/60 p-3.5 backdrop-blur-sm sm:p-4 lg:sticky lg:top-[4.5rem] lg:z-20"
+        className="rounded-xl border border-border/70 bg-card/60 p-3 backdrop-blur-sm sm:p-4 lg:sticky lg:top-[4.5rem] lg:z-20"
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2.5 sm:gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-            {/* Below md: single-row snap scroller (finora-hscroll). The `!` variants
-                neutralize the unlayered .finora-hscroll at md+ so desktop keeps its
-                exact wrapping, non-scrolling layout. */}
             <div
-              className="finora-hscroll max-md:-mx-1 max-md:px-1 max-md:py-0.5 md:flex md:flex-wrap! md:overflow-visible! gap-1.5"
+              className="grid w-full grid-cols-3 gap-1.5 md:flex md:w-auto md:flex-wrap"
               role="group"
               aria-label="Report period"
             >
@@ -260,7 +258,7 @@ export function ReportsView() {
                   onClick={() => setRangeKey(p.key)}
                   aria-pressed={rangeKey === p.key}
                   className={cn(
-                    "whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                    "truncate whitespace-nowrap rounded-lg border px-2 py-1.5 text-center text-[0.7rem] font-medium transition-colors md:px-3 md:text-xs",
                     rangeKey === p.key
                       ? "border-primary/50 bg-primary/12 text-primary"
                       : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
@@ -270,21 +268,23 @@ export function ReportsView() {
                 </button>
               ))}
             </div>
-            <div className="ml-auto flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <CalendarRange size={13} className="shrink-0 text-primary" aria-hidden="true" />
-                <span className="font-semibold text-foreground">{activeLabel}</span>
-              </span>
-              <span>{rangeDates}</span>
+            <div className="flex w-full items-center justify-between gap-2 border-t border-border/50 pt-2 text-[0.7rem] text-muted-foreground md:ml-auto md:w-auto md:justify-end md:border-0 md:pt-0 md:text-xs">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="flex items-center gap-1.5">
+                  <CalendarRange size={13} className="shrink-0 text-primary" aria-hidden="true" />
+                  <span className="font-semibold text-foreground">{activeLabel}</span>
+                </span>
+                <span className="truncate">{rangeDates}</span>
+              </div>
               {data && (
-                <Badge variant="secondary" className="rounded-full bg-primary/12 text-primary border-primary/25 font-medium">
-                  {data.summary.transactions} transactions
+                <Badge variant="secondary" className="shrink-0 rounded-full bg-primary/12 text-primary border-primary/25 text-[0.65rem] font-medium md:text-xs">
+                  {data.summary.transactions} txns
                 </Badge>
               )}
             </div>
           </div>
           {rangeKey === "custom" && (
-            <div className="flex flex-wrap items-end gap-2.5 border-t border-border/60 pt-3">
+            <div className="grid grid-cols-2 items-end gap-2 border-t border-border/60 pt-2.5 sm:flex sm:flex-wrap sm:gap-2.5 sm:pt-3">
               <div>
                 <label htmlFor="report-from" className="mb-1 block text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">
                   From
@@ -311,11 +311,11 @@ export function ReportsView() {
                   aria-label="Custom range end date"
                 />
               </div>
-              <Button size="sm" className="h-9" disabled={!customReady} onClick={applyCustom}>
+              <Button size="sm" className="col-span-2 h-9 w-full sm:w-auto" disabled={!customReady} onClick={applyCustom}>
                 Apply
               </Button>
               {customFrom && customTo && customFrom > customTo && (
-                <p className="text-xs text-expense">Start date must be on or before the end date.</p>
+                <p className="col-span-2 text-xs text-expense">Start date must be on or before the end date.</p>
               )}
             </div>
           )}
@@ -368,7 +368,7 @@ export function ReportsView() {
       </div>
 
       {/* ---- Breakdown + comparison ---- */}
-      <div className="grid grid-cols-1 gap-4 items-start lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-4 items-start lg:grid-cols-2">
         <SectionCard
           icon={PieChartIcon}
           title="Expense Breakdown by Category"
@@ -385,7 +385,7 @@ export function ReportsView() {
             />
           ) : (
             <>
-              <div className="h-56 min-[400px]:h-64 sm:h-72">
+              <div className="h-48 min-[400px]:h-52 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Tooltip content={<PieTooltip money={money} />} />
@@ -394,7 +394,7 @@ export function ReportsView() {
                       dataKey="amount"
                       nameKey="name"
                       innerRadius="58%"
-                      outerRadius="86%"
+                      outerRadius="88%"
                       paddingAngle={2}
                       stroke="var(--card)"
                       strokeWidth={1}
@@ -425,12 +425,12 @@ export function ReportsView() {
             />
           ) : (
             <div className="space-y-2.5">
-              <div className="h-56 min-[400px]:h-64 sm:h-72">
+              <div className="h-48 min-[400px]:h-52 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={monthlyTrend} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
                     <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
-                    <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+                    <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={48} tickFormatter={compactMoney} />
                     <Tooltip content={<MoneyTooltip money={money} />} cursor={CURSOR_FILL} />
                     <Legend iconType="circle" wrapperStyle={{ fontSize: 11, paddingTop: 6 }} formatter={legendText} />
                     <Bar dataKey="income" name="Income" fill={INCOME_HEX} radius={[4, 4, 0, 0]} maxBarSize={28} />
@@ -447,19 +447,19 @@ export function ReportsView() {
       </div>
 
       {/* ---- Trends row ---- */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-4 lg:grid-cols-3">
         <SectionCard icon={TrendingUp} title="Monthly Income Trend" description="Income per month across the period">
           {isLoading ? (
             <ChartSkeleton />
           ) : trendEmpty ? (
             <EmptyState title="No income history yet" description="Add income transactions to see how your earnings move over time." />
           ) : (
-            <div className="h-56 min-[400px]:h-64 sm:h-72">
+            <div className="h-48 min-[400px]:h-52 sm:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
                   <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
-                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={48} tickFormatter={compactMoney} />
                   <Tooltip content={<MoneyTooltip money={money} />} />
                   <Line
                     type="monotone"
@@ -482,12 +482,12 @@ export function ReportsView() {
           ) : trendEmpty ? (
             <EmptyState title="No expense history yet" description="Add expense transactions to see how your spending moves over time." />
           ) : (
-            <div className="h-56 min-[400px]:h-64 sm:h-72">
+            <div className="h-48 min-[400px]:h-52 sm:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
                   <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
-                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={48} tickFormatter={compactMoney} />
                   <Tooltip content={<MoneyTooltip money={money} />} />
                   <Line
                     type="monotone"
@@ -510,7 +510,7 @@ export function ReportsView() {
           ) : trendEmpty ? (
             <EmptyState title="No savings history yet" description="Savings appear once you record income and expenses in the same months." />
           ) : (
-            <div className="h-56 min-[400px]:h-64 sm:h-72">
+            <div className="h-48 min-[400px]:h-52 sm:h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
@@ -521,7 +521,7 @@ export function ReportsView() {
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
                   <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} tickMargin={8} />
-                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={56} tickFormatter={compactMoney} />
+                  <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={48} tickFormatter={compactMoney} />
                   <Tooltip content={<MoneyTooltip money={money} />} />
                   <Area
                     type="monotone"
@@ -547,7 +547,7 @@ export function ReportsView() {
         description={dailyGranularity === "week" ? "Income and expenses aggregated by week" : "Income and expenses by day"}
       >
         {isLoading ? (
-          <ChartSkeleton className="h-64 sm:h-80" />
+          <ChartSkeleton className="h-52 sm:h-80" />
         ) : dailyEmpty ? (
           <EmptyState
             icon={CalendarClock}
@@ -555,7 +555,7 @@ export function ReportsView() {
             description="Log income or expenses to see the rhythm of your spending."
           />
         ) : (
-          <div className="h-64 sm:h-80">
+          <div className="h-52 sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={dailySpending} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID_STROKE} vertical={false} />
@@ -883,91 +883,35 @@ function StatTile({ label, value, valueClass, children }: {
 function MonthlySummarySection() {
   const fin = useFin();
   const [month, setMonth] = useState<string>(() => localMonthKey());
+  const [csvBusy, setCsvBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const { data: ms, isLoading } = useMonthlySummary(month);
   const money = fin.money;
   const monthLabelLong = ms?.label ?? formatMonth(month, true);
 
-  const downloadCsv = () => {
-    downloadFile(`/api/export?month=${month}`, `finora-summary-${month}.csv`);
-    toast.success(`CSV for ${monthLabelLong} downloaded.`);
+  const downloadCsv = async () => {
+    if (csvBusy || pdfBusy) return;
+    try {
+      setCsvBusy(true);
+      const bundle = await api<MonthlyExportBundle>(`/api/monthly-summary/export?month=${month}`);
+      const count = await generateMonthlyExcel(bundle);
+      toast.success(`Excel table exported for ${bundle.meta.label} (${count} record${count === 1 ? "" : "s"}).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not generate the CSV. Please try again.");
+    } finally {
+      setCsvBusy(false);
+    }
   };
 
   const downloadPdf = async () => {
-    if (!ms || ms.transactions === 0) return;
+    if (csvBusy || pdfBusy) return;
     try {
       setPdfBusy(true);
-      const { jsPDF } = await import("jspdf");
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      // Standard PDF fonts cannot render the rupee sign — print bare numbers + a currency note.
-      const symbol = getCurrencySymbol(fin.currency);
-      const moneyPlain = (n: number) => fin.money(n).replace(symbol, "").trim();
-      const signedMoney = (n: number) => `${n >= 0 ? "+" : "-"}${moneyPlain(Math.abs(n))}`;
-
-      doc.setFillColor(34, 211, 238);
-      doc.rect(0, 0, 210, 4, "F");
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(20);
-      doc.setTextColor(15, 23, 42);
-      doc.text("FINORA — Monthly Financial Summary", 105, 28, { align: "center" });
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(12);
-      doc.setTextColor(100, 116, 139);
-      doc.text(monthLabelLong, 105, 37, { align: "center" });
-      doc.setDrawColor(203, 213, 225);
-      doc.line(20, 45, 190, 45);
-
-      const rows: [string, string][] = [
-        ["Total Income", moneyPlain(ms.income)],
-        ["Total Expenses", moneyPlain(ms.expenses)],
-        ["Net Savings", moneyPlain(ms.net)],
-        ["Savings Rate", `${ms.savingsRate.toFixed(1)}%`],
-        ["Top Expense Category", ms.topCategory ? `${ms.topCategory.name} — ${moneyPlain(ms.topCategory.amount)}` : "None"],
-        ["Transactions Recorded", String(ms.transactions)],
-      ];
-      let y = 60;
-      doc.setFontSize(12);
-      for (const [label, value] of rows) {
-        doc.setFont("helvetica", "normal");
-        doc.setTextColor(71, 85, 105);
-        doc.text(label, 20, y);
-        doc.setFont("helvetica", "bold");
-        doc.setTextColor(15, 23, 42);
-        doc.text(value, 190, y, { align: "right" });
-        y += 11;
-        doc.setDrawColor(241, 245, 249);
-        doc.line(20, y - 6.5, 190, y - 6.5);
-      }
-
-      y += 6;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(11);
-      doc.setTextColor(15, 23, 42);
-      doc.text("Compared to previous month", 20, y);
-      y += 7;
-      doc.setFont("helvetica", "normal");
-      doc.setTextColor(71, 85, 105);
-      const comps: [string, string][] = [
-        ["Income", signedMoney(ms.income - ms.prev.income)],
-        ["Expenses", signedMoney(ms.expenses - ms.prev.expenses)],
-        ["Net savings", signedMoney(ms.net - ms.prev.net)],
-        ["Transactions", `${ms.transactions - ms.prev.transactions >= 0 ? "+" : "-"}${Math.abs(ms.transactions - ms.prev.transactions)}`],
-      ];
-      for (const [label, value] of comps) {
-        doc.text(`${label}: ${value}`, 20, y);
-        y += 6;
-      }
-
-      doc.setFontSize(9);
-      doc.setTextColor(148, 163, 184);
-      doc.text("FINORA — Your Money. Your Control.", 105, 288, { align: "center" });
-      doc.text(`All amounts in ${fin.currency}. Generated ${new Date().toLocaleDateString()}.`, 105, 293, { align: "center" });
-
-      doc.save(`finora-summary-${month}.pdf`);
-      toast.success(`PDF for ${monthLabelLong} downloaded.`);
-    } catch {
-      toast.error("Could not generate the PDF. Please try again.");
+      const bundle = await api<MonthlyExportBundle>(`/api/monthly-summary/export?month=${month}`);
+      const pages = await generateMonthlyPdf(bundle, fin.money);
+      toast.success(`PDF exported for ${bundle.meta.label} (${pages} pages, ${bundle.overview.totalRegisterRecords} records).`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not generate the PDF. Please try again.");
     } finally {
       setPdfBusy(false);
     }
@@ -1027,17 +971,16 @@ function MonthlySummarySection() {
                 Today
               </Button>
             </div>
-            {hasData && (
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={downloadCsv}>
-                  <Download size={14} className="mr-1.5" /> Download CSV
-                </Button>
-                <Button size="sm" onClick={() => void downloadPdf()} disabled={pdfBusy}>
-                  {pdfBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <FileText size={14} className="mr-1.5" />}
-                  Download PDF
-                </Button>
-              </div>
-            )}
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+              <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => void downloadCsv()} disabled={csvBusy || pdfBusy}>
+                {csvBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Download size={14} className="mr-1.5" />}
+                Download Excel
+              </Button>
+              <Button size="sm" className="w-full sm:w-auto" onClick={() => void downloadPdf()} disabled={csvBusy || pdfBusy}>
+                {pdfBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <FileText size={14} className="mr-1.5" />}
+                Download PDF
+              </Button>
+            </div>
           </div>
 
           {!ms || ms.transactions === 0 ? (
