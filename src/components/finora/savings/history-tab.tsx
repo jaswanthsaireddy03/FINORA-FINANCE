@@ -78,16 +78,16 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* ── Period summaries (daily / weekly / monthly / yearly) ── */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {periodSummaries.map((p) => (
-          <div key={p.label} className="rounded-xl border border-border/70 bg-muted/20 p-3.5">
+          <div key={p.label} className="min-w-0 rounded-xl border border-border/70 bg-muted/20 p-3 sm:p-3.5">
             <p className="text-[0.65rem] font-medium uppercase tracking-wider text-muted-foreground">{p.label}</p>
-            <p className={cn("mt-1.5 text-base font-bold finora-numeric", (p.data?.totals.net ?? 0) >= 0 ? "text-income" : "text-expense")}>
+            <p className={cn("mt-1 truncate text-base font-bold finora-numeric sm:mt-1.5", (p.data?.totals.net ?? 0) >= 0 ? "text-income" : "text-expense")}>
               {p.data ? `${p.data.totals.net >= 0 ? "+" : "−"}${fin.money(Math.abs(p.data.totals.net), { compact: true })}` : "…"}
             </p>
-            <p className="mt-0.5 text-[0.62rem] text-muted-foreground finora-numeric">
+            <p className="mt-0.5 truncate text-[0.62rem] text-muted-foreground finora-numeric">
               {p.data ? `+${fin.money(p.data.totals.deposits, { compact: true })} / −${fin.money(p.data.totals.withdrawals, { compact: true })}` : ""}
             </p>
           </div>
@@ -99,16 +99,16 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
         title="Savings History"
         description={`${data?.total ?? 0} entries · +${fin.money(data?.totals.deposits ?? 0)} saved · −${fin.money(data?.totals.withdrawals ?? 0)} withdrawn`}
         actions={
-          <>
-            <Button size="sm" variant="outline" onClick={onExport}><Download size={14} className="mr-1.5" /> CSV</Button>
-            <Button size="sm" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>
-          </>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={onExport}><Download size={14} className="mr-1.5" /> CSV</Button>
+            <Button size="sm" className="w-full sm:w-auto" onClick={() => actions.openEntryModal({ type: "DEPOSIT" })}><Plus size={14} className="mr-1.5" /> Add Savings</Button>
+          </div>
         }
       >
         {/* ── Filters ── */}
-        <div className="space-y-3">
+        <div className="space-y-2.5 sm:space-y-3">
           {/* Preset chips */}
-          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="tablist" aria-label="Date range">
+          <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="tablist" aria-label="Date range">
             {PRESETS.map((p) => (
               <button
                 key={p.value}
@@ -129,30 +129,30 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
           </div>
 
           {/* Custom range + selects + search */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
             {filters.preset === "custom" && (
-              <div className="flex items-center gap-2">
+              <div className="col-span-2 flex items-center gap-2 lg:col-span-1">
                 <Input type="date" aria-label="From date" value={filters.from ?? ""} onChange={(e) => applyFilters({ from: e.target.value })} className="h-9 text-xs" />
                 <span className="text-xs text-muted-foreground">→</span>
                 <Input type="date" aria-label="To date" value={filters.to ?? ""} onChange={(e) => applyFilters({ to: e.target.value })} className="h-9 text-xs" />
               </div>
             )}
             <Select value={filters.accountId || "all"} onValueChange={(v) => applyFilters({ accountId: v === "all" ? "" : v })}>
-              <SelectTrigger className="h-9 text-xs" aria-label="Filter by account"><SelectValue placeholder="All accounts" /></SelectTrigger>
+              <SelectTrigger className="h-9 w-full text-xs" aria-label="Filter by account"><SelectValue placeholder="All accounts" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All accounts</SelectItem>
                 {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={filters.type ?? "ALL"} onValueChange={(v) => applyFilters({ type: v as SavingsEntryFilters["type"] })}>
-              <SelectTrigger className="h-9 text-xs" aria-label="Filter by type"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-full text-xs" aria-label="Filter by type"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Deposits & withdrawals</SelectItem>
                 <SelectItem value="DEPOSIT">Deposits only</SelectItem>
                 <SelectItem value="WITHDRAWAL">Withdrawals only</SelectItem>
               </SelectContent>
             </Select>
-            <div className="relative">
+            <div className={cn("relative col-span-2", filters.preset === "custom" ? "lg:col-span-1" : "lg:col-span-2")}>
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
               <Input
                 placeholder="Search description or notes…"
@@ -170,24 +170,28 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
           </div>
 
           {/* Sort toggle */}
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <CalendarRange size={13} />
-            <span>Sort:</span>
-            <button type="button" className={cn("rounded-md px-2 py-1 font-medium transition-colors", filters.sortBy === "date" ? "bg-primary/12 text-primary" : "hover:text-foreground")} onClick={() => applyFilters({ sortBy: "date" })}>
-              Date
-            </button>
-            <button type="button" className={cn("rounded-md px-2 py-1 font-medium transition-colors", filters.sortBy === "amount" ? "bg-primary/12 text-primary" : "hover:text-foreground")} onClick={() => applyFilters({ sortBy: "amount" })}>
-              Amount
-            </button>
-            <button
-              type="button"
-              className="rounded-md px-2 py-1 font-medium transition-colors hover:text-foreground"
-              onClick={() => applyFilters({ order: filters.order === "desc" ? "asc" : "desc" })}
-              aria-label="Toggle sort order"
-            >
-              {filters.order === "desc" ? "↓ High→Low" : "↑ Low→High"}
-            </button>
-            {isFetching && <span className="ml-auto text-[0.65rem]">updating…</span>}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-1.5">
+              <CalendarRange size={13} />
+              <span>Sort:</span>
+              <button type="button" className={cn("rounded-md px-2 py-1 font-medium transition-colors", filters.sortBy === "date" ? "bg-primary/12 text-primary" : "hover:text-foreground")} onClick={() => applyFilters({ sortBy: "date" })}>
+                Date
+              </button>
+              <button type="button" className={cn("rounded-md px-2 py-1 font-medium transition-colors", filters.sortBy === "amount" ? "bg-primary/12 text-primary" : "hover:text-foreground")} onClick={() => applyFilters({ sortBy: "amount" })}>
+                Amount
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              {isFetching && <span className="text-[0.65rem]">updating…</span>}
+              <button
+                type="button"
+                className="rounded-md px-2 py-1 font-medium transition-colors hover:text-foreground"
+                onClick={() => applyFilters({ order: filters.order === "desc" ? "asc" : "desc" })}
+                aria-label="Toggle sort order"
+              >
+                {filters.order === "desc" ? "↓ High→Low" : "↑ Low→High"}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -259,13 +263,13 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
               </table>
 
               {/* Mobile cards */}
-              <div className="space-y-2.5 md:hidden">
+              <div className="space-y-2 md:hidden">
                 {entries.map((e) => (
-                  <div key={e.id} className="rounded-xl border border-border/70 bg-card p-3.5">
-                    <div className="flex items-start justify-between gap-3">
+                  <div key={e.id} className="rounded-xl border border-border/70 bg-card p-3">
+                    <div className="flex items-start justify-between gap-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", e.type === "DEPOSIT" ? "bg-savings/12 text-savings" : "bg-expense/12 text-expense")}>
-                          {e.type === "DEPOSIT" ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}
+                        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", e.type === "DEPOSIT" ? "bg-savings/12 text-savings" : "bg-expense/12 text-expense")}>
+                          {e.type === "DEPOSIT" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}
                         </span>
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{e.description}</p>
@@ -279,9 +283,9 @@ export function HistoryTab({ actions, cleared, onCleared }: { actions: SavingsAc
                       </p>
                     </div>
                     {e.sourceType === "INTERNAL" && e.counterName && (
-                      <p className="mt-2 text-[0.65rem] text-muted-foreground">Internal transfer · {e.counterName}</p>
+                      <p className="mt-1.5 text-[0.65rem] text-muted-foreground">Internal transfer · {e.counterName}</p>
                     )}
-                    <div className="mt-2.5 flex justify-end gap-0.5 border-t border-border/60 pt-2.5">
+                    <div className="mt-2 flex justify-end gap-1 border-t border-border/60 pt-2">
                       <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs" onClick={() => actions.openEntryModal({ edit: e })}>
                         <Pencil size={13} className="mr-1" /> Edit
                       </Button>
