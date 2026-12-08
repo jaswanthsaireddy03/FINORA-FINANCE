@@ -378,15 +378,17 @@ function BottomTab({
       onTouchStart={() => preloadView(item.id)}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-full min-w-0 flex-col items-center justify-center gap-1 outline-none transition-colors",
+        "relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 outline-none transition-colors",
         active ? "text-primary" : "text-muted-foreground/85 active:text-foreground"
       )}
     >
       {active && (
         <span className="absolute top-0 h-[3px] w-8 rounded-b-full bg-primary" aria-hidden="true" />
       )}
-      <item.icon size={20} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
-      <span className="max-w-full truncate px-0.5 text-[0.62rem] font-medium leading-none">{item.shortLabel}</span>
+      <span className="flex h-7 items-center justify-center">
+        <item.icon size={19} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
+      </span>
+      <span className="max-w-full truncate px-0.5 text-[0.62rem] font-medium leading-tight">{item.shortLabel}</span>
     </button>
   );
 }
@@ -497,31 +499,28 @@ export function AppShell() {
         </footer>
       </div>
 
-      {/* Mobile bottom navigation: 5 tabs + a raised center Add FAB
-          (Dashboard · Txns · [＋] · Savings · Analytics · Budget) */}
+      {/* Mobile bottom navigation: 5 evenly spaced tabs + aligned Add action
+          (Dashboard · Txns · Savings · Analytics · Budget · Add) */}
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border/70 bg-background/95 backdrop-blur-xl supports-[backdrop-filter]:bg-background/85"
         aria-label="Primary navigation"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="mx-auto grid h-16 max-w-md grid-cols-6 items-center px-0.5">
-          {NAV.slice(0, 2).map((item) => (
+        <div className="mx-auto grid h-16 max-w-md grid-cols-6 items-center px-1">
+          {NAV.map((item) => (
             <BottomTab key={item.id} item={item} active={view === item.id} onSelect={setView} />
           ))}
-          {/* Center: Add Transaction FAB */}
-          <div className="flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => openTxModal()}
-              aria-label="Add transaction"
-              className="flex h-[52px] w-[52px] -translate-y-4 items-center justify-center rounded-2xl border border-primary/40 bg-primary text-primary-foreground shadow-lg shadow-primary/35 transition-transform active:scale-95"
-            >
-              <Plus size={23} strokeWidth={2.4} aria-hidden="true" />
-            </button>
-          </div>
-          {NAV.slice(2).map((item) => (
-            <BottomTab key={item.id} item={item} active={view === item.id} onSelect={setView} />
-          ))}
+          <button
+            type="button"
+            onClick={() => openTxModal()}
+            aria-label="Add transaction"
+            className="flex h-full min-w-0 flex-col items-center justify-center gap-0.5 outline-none transition-transform active:scale-95"
+          >
+            <span className="flex h-7 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/30">
+              <Plus size={18} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+            <span className="max-w-full truncate px-0.5 text-[0.62rem] font-semibold leading-tight text-primary">Add</span>
+          </button>
         </div>
       </nav>
 
