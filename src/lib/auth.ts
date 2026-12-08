@@ -94,12 +94,42 @@ export async function clearSessionCookie() {
   });
 }
 
-/** Returns the authenticated user or null. All private data is scoped to this user. */
-export async function getSessionUser(): Promise<User | null> {
+export function unauthorizedResponse() {
+  return NextResponse.json(
+    { error: "Unauthorized. Please sign in to access your financial data." },
+    { status: 401 }
+  );
+}
+
+/**
+ * Cryptographically verifies the signed session cookie locally without a DB query.
+ * Data routes should still check `userExists(userId)` in parallel with their queries.
+ */
+export async function getVerifiedCookieUserId(): Promise<string | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const userId = verifySessionToken(token);
+  return verifySessionToken(token);
+}
+
+/** Lightweight DB existence check (primary-key index lookup only, no avatar/password transfer). */
+export async function userExists(userId: string): Promise<boolean> {
+  const u = await db.user.findUnique({ where: { id: userId }, select: { id: true } });
+  return Boolean(u);
+}
+
+/** Lightweight auth helper selecting only `id` (avoids transferring passwordHash/avatarUrl). */
+export async function requireUserId(): Promise<{ userId: string } | { response: NextResponse }> {
+  const userId = await getVerifiedCookieUserId();
+  if (!userId || !(await userExists(userId))) {
+    return { response: unauthorizedResponse() };
+  }
+  return { userId };
+}
+
+/** Returns the authenticated user or null. All private data is scoped to this user. */
+export async function getSessionUser(): Promise<User | null> {
+  const userId = await getVerifiedCookieUserId();
   if (!userId) return null;
   return db.user.findUnique({ where: { id: userId } });
 }
@@ -108,12 +138,7 @@ export async function getSessionUser(): Promise<User | null> {
 export async function requireUser(): Promise<{ user: User } | { response: NextResponse }> {
   const user = await getSessionUser();
   if (!user) {
-    return {
-      response: NextResponse.json(
-        { error: "Unauthorized. Please sign in to access your financial data." },
-        { status: 401 }
-      ),
-    };
+    return { response: unauthorizedResponse() };
   }
   return { user };
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, requireUser, unauthorizedResponse, userExists } from "@/lib/auth";
 import { serializeRecurring } from "@/lib/recurring-helpers";
 
 export const dynamic = "force-dynamic";
@@ -19,13 +19,18 @@ const createSchema = z.object({
 });
 
 export async function GET() {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
-  const recurrings = await db.recurring.findMany({
-    where: { userId: auth.user.id },
-    include: { category: true },
-    orderBy: { nextRunDate: "asc" },
-  });
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
+
+  const [exists, recurrings] = await Promise.all([
+    userExists(userId),
+    db.recurring.findMany({
+      where: { userId },
+      include: { category: true },
+      orderBy: { nextRunDate: "asc" },
+    }),
+  ]);
+  if (!exists) return unauthorizedResponse();
   return NextResponse.json(recurrings.map(serializeRecurring));
 }
 

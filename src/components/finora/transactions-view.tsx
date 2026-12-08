@@ -7,14 +7,22 @@
 // Mobile (<768px): search + type segmented control + a Filters bottom sheet
 // (Drawer) replace the inline filter panel; the desktop panel is untouched.
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useCategories, useTransactions } from "@/lib/hooks";
 import { useFinoraStore } from "@/lib/store";
 import { downloadFile } from "@/lib/api";
 import { SectionCard, useFin } from "@/components/finora/shared";
 import { TransactionsTable } from "@/components/finora/transactions-table";
-import { TransactionDetailsDialog } from "@/components/finora/transaction-details-dialog";
-import { CsvImportModal } from "@/components/finora/csv-import-modal";
+
+const TransactionDetailsDialog = dynamic(
+  () => import("@/components/finora/transaction-details-dialog").then((m) => m.TransactionDetailsDialog),
+  { ssr: false }
+);
+const CsvImportModal = dynamic(
+  () => import("@/components/finora/csv-import-modal").then((m) => m.CsvImportModal),
+  { ssr: false }
+);
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -719,12 +727,14 @@ export function TransactionsView() {
         </DrawerContent>
       </Drawer>
 
-      <TransactionDetailsDialog
-        transaction={viewTx}
-        open={!!viewTx}
-        onOpenChange={(o) => !o && setViewTx(null)}
-      />
-      <CsvImportModal open={importOpen} onOpenChange={setImportOpen} />
+      {viewTx && (
+        <TransactionDetailsDialog
+          transaction={viewTx}
+          open={!!viewTx}
+          onOpenChange={(o) => !o && setViewTx(null)}
+        />
+      )}
+      {importOpen && <CsvImportModal open={importOpen} onOpenChange={setImportOpen} />}
     </div>
   );
 }

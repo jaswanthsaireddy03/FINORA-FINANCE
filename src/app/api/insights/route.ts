@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { computeBalances, computeSavingsFlows, isSavingsAccount, loadMovements } from "@/lib/accounts";
 import { ensureSettings } from "@/lib/seed";
 import { monthKey, monthRange, round2, safeDiv } from "@/lib/format";
@@ -12,43 +12,39 @@ export const dynamic = "force-dynamic";
 // records (no fake data): top category, savings behaviour, daily burn rate,
 // savings growth vs last month, richest account, spending from savings.
 export async function GET() {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
-
-  const settings = await ensureSettings(auth.user.id);
-  const cur = settings.currency;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const thisMonth = monthKey(new Date());
   const { from, to } = monthRange(thisMonth);
   const prev = monthRange(monthKey(new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - 1, 1))));
 
-  const [rows, catAgg, txAgg, savingPrevAgg] = await Promise.all([
-    loadMovements(auth.user.id),
+  const [exists, settings, rows, catAgg, savingPrevAgg] = await Promise.all([
+    userExists(userId),
+    ensureSettings(userId),
+    loadMovements(userId),
     db.transaction.groupBy({
       by: ["categoryId"],
-      where: { userId: auth.user.id, type: "EXPENSE", date: { gte: from, lte: to } },
+      where: { userId, type: "EXPENSE", date: { gte: from, lte: to } },
       _sum: { amount: true },
       _count: { id: true },
       orderBy: { _sum: { amount: "desc" } },
       take: 1,
     }),
-    db.transaction.aggregate({
-      where: { userId: auth.user.id, date: { gte: from, lte: to } },
-      _sum: { amount: true },
-      _count: { id: true },
-    }),
     db.savingsTransaction.aggregate({
-      where: { userId: auth.user.id, type: "DEPOSIT", date: { gte: prev.from, lte: prev.to } },
+      where: { userId, type: "DEPOSIT", date: { gte: prev.from, lte: prev.to } },
       _sum: { amount: true },
     }),
   ]);
+  if (!exists) return unauthorizedResponse();
 
+  const cur = settings.currency;
   const insights: SpendingInsight[] = [];
 
   // 1. Highest expense category this month.
   if (catAgg.length > 0) {
     const top = catAgg[0];
-    const category = await db.category.findUnique({ where: { id: top.categoryId } });
+    const category = await db.category.findUnique({ where: { id: top.categoryId }, select: { name: true } });
     if (category) {
       insights.push({
         id: "top-category",
@@ -91,8 +87,6 @@ export async function GET() {
       title: `Average daily spending: ${cur} ${(totalMonthExpenses / daysElapsed).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`,
       text: `${cur} ${totalMonthExpenses.toLocaleString("en-IN", { maximumFractionDigits: 0 })} spent so far over ${daysElapsed} day${daysElapsed === 1 ? "" : "s"}.`,
     });
-  } else {
-    void txAgg;
   }
 
   // 4. Bank account with the highest balance.

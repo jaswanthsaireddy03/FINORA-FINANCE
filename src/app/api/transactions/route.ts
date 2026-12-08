@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, requireUser, unauthorizedResponse, userExists } from "@/lib/auth";
 import { buildTxWhere, serializeTransaction } from "@/lib/serialize";
 import { checkBudgetNotifications } from "@/lib/seed";
 import { computeBalances, isSavingsAccount, loadMovements, validateDebit } from "@/lib/accounts";
@@ -26,8 +26,8 @@ const createSchema = z.object({
 
 // GET /api/transactions — filtered, sorted, paginated ledger for the current user.
 export async function GET(req: NextRequest) {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const sp = req.nextUrl.searchParams;
   const filters = {
@@ -44,17 +44,21 @@ export async function GET(req: NextRequest) {
   const page = Math.max(1, Number(sp.get("page") || 1));
   const limit = Math.min(200, Math.max(1, Number(sp.get("limit") || 10)));
 
-  const where = buildTxWhere(auth.user.id, {
+  const where = buildTxWhere(userId, {
     ...filters,
     from: filters.from ? new Date(`${filters.from}T00:00:00.000Z`) : undefined,
     to: filters.to ? new Date(`${filters.to}T23:59:59.999Z`) : undefined,
   });
 
-  const [total, rows, grouped] = await Promise.all([
+  const [exists, total, rows, grouped] = await Promise.all([
+    userExists(userId),
     db.transaction.count({ where }),
     db.transaction.findMany({
       where,
-      include: { category: true, account: true },
+      include: {
+        category: true,
+        account: { select: { name: true } },
+      },
       orderBy: { [sortBy]: order },
       skip: (page - 1) * limit,
       take: limit,
@@ -65,6 +69,7 @@ export async function GET(req: NextRequest) {
       _sum: { amount: true },
     }),
   ]);
+  if (!exists) return unauthorizedResponse();
 
   const income = round2(grouped.find((g) => g.type === "INCOME")?._sum.amount ?? 0);
   const expense = round2(grouped.find((g) => g.type === "EXPENSE")?._sum.amount ?? 0);

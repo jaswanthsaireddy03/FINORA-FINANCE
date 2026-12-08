@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
-import { getBudgetStatus, getCategoryBudgets } from "@/lib/budget";
+import { getVerifiedCookieUserId, requireUser, unauthorizedResponse, userExists } from "@/lib/auth";
+import { getBudgetBundle } from "@/lib/budget";
 import { checkBudgetNotifications } from "@/lib/seed";
 import { round2 } from "@/lib/format";
 import type { BudgetResponse } from "@/lib/types";
@@ -27,17 +27,17 @@ const putSchema = z.object({
 
 // GET /api/budgets?month=YYYY-MM — budget + category budgets + spent for that month.
 export async function GET(req: NextRequest) {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const month = req.nextUrl.searchParams.get("month") ?? "";
   if (!MONTH_RE.test(month)) return NextResponse.json({ error: "Invalid month." }, { status: 400 });
 
-  const [status, categoryBudgets] = await Promise.all([
-    getBudgetStatus(auth.user.id, month),
-    getCategoryBudgets(auth.user.id, month),
+  const [exists, body] = await Promise.all([
+    userExists(userId),
+    getBudgetBundle(userId, month),
   ]);
-  const body: BudgetResponse = { ...status, categoryBudgets };
+  if (!exists) return unauthorizedResponse();
   return NextResponse.json(body);
 }
 
@@ -91,11 +91,7 @@ export async function PUT(req: NextRequest) {
     }
 
     await checkBudgetNotifications(auth.user, month);
-    const [status, cb] = await Promise.all([
-      getBudgetStatus(auth.user.id, month),
-      getCategoryBudgets(auth.user.id, month),
-    ]);
-    return NextResponse.json({ ...status, categoryBudgets: cb } satisfies BudgetResponse);
+    return NextResponse.json(await getBudgetBundle(auth.user.id, month) satisfies BudgetResponse);
   } catch (err) {
     console.error("budget save error", err);
     return NextResponse.json({ error: "Could not save the budget." }, { status: 500 });

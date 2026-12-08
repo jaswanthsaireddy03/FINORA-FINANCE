@@ -121,7 +121,7 @@ export function useCategories(type?: TxType | "ALL") {
   return useQuery({
     queryKey: qk.categories(type),
     queryFn: () => api<Category[]>(`/api/categories${type ? `?type=${type}` : ""}`),
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -263,7 +263,7 @@ export function useBudgetHistory() {
 // ---------- goals ----------
 
 export function useGoals() {
-  return useQuery({ queryKey: qk.goals, queryFn: () => api<Goal[]>("/api/goals") });
+  return useQuery({ queryKey: qk.goals, queryFn: () => api<Goal[]>("/api/goals"), staleTime: 5 * 60_000 });
 }
 
 export interface SaveGoalInput {
@@ -302,7 +302,7 @@ export function useDeleteGoal() {
 // ---------- recurring ----------
 
 export function useRecurring() {
-  return useQuery({ queryKey: qk.recurring, queryFn: () => api<Recurring[]>("/api/recurring") });
+  return useQuery({ queryKey: qk.recurring, queryFn: () => api<Recurring[]>("/api/recurring"), staleTime: 5 * 60_000 });
 }
 
 export interface SaveRecurringInput {
@@ -347,10 +347,10 @@ export function useDeleteRecurring() {
 export function useProcessRecurring() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<{ created: number }>("/api/recurring/process", { method: "POST" }),
+    mutationFn: () => api<{ created: number; notified?: number }>("/api/recurring/process", { method: "POST" }),
     onSuccess: (res) => {
       if (res.created > 0) invalidateFinance(qc);
-      else void qc.invalidateQueries({ queryKey: ["notifications"] });
+      else if (res.notified && res.notified > 0) void qc.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 }
@@ -361,7 +361,8 @@ export function useNotifications() {
   return useQuery({
     queryKey: qk.notifications,
     queryFn: () => api<{ notifications: AppNotification[]; unread: number }>("/api/notifications"),
-    refetchInterval: 60_000,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
   });
 }
 
@@ -507,6 +508,7 @@ export function useAccounts() {
   return useQuery({
     queryKey: qk.accounts,
     queryFn: () => api<AccountsResponse>("/api/accounts"),
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -758,6 +760,7 @@ export function useBills() {
   return useQuery({
     queryKey: qk.bills,
     queryFn: () => api<{ bills: RecurringBillInfo[] }>("/api/bills"),
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -811,6 +814,7 @@ export function useNetWorth() {
   return useQuery({
     queryKey: qk.netWorth,
     queryFn: () => api<NetWorthResponse>("/api/net-worth"),
+    staleTime: 5 * 60_000,
   });
 }
 

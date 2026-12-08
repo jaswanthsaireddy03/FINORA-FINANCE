@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useGoals } from "@/lib/hooks";
 import type { Goal } from "@/lib/types";
 import { safeDiv } from "@/lib/format";
 import { EmptyState, SectionCard, useFin } from "@/components/finora/shared";
-import { GoalModal } from "@/components/finora/goal-modal";
-import { GoalFundModal } from "@/components/finora/goal-fund-modal";
+
+const GoalModal = dynamic(() => import("@/components/finora/goal-modal").then((m) => m.GoalModal), { ssr: false });
+const GoalFundModal = dynamic(() => import("@/components/finora/goal-fund-modal").then((m) => m.GoalFundModal), { ssr: false });
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -102,8 +104,8 @@ export function GoalsSection() {
         </div>
       )}
 
-      <GoalModal open={modalOpen} onOpenChange={setModalOpen} editGoal={null} />
-      <GoalFundModal goal={fundGoal} open={fundOpen} onOpenChange={setFundOpen} />
+      {modalOpen && <GoalModal open={modalOpen} onOpenChange={setModalOpen} editGoal={null} />}
+      {fundOpen && <GoalFundModal goal={fundGoal} open={fundOpen} onOpenChange={setFundOpen} />}
     </SectionCard>
   );
 }

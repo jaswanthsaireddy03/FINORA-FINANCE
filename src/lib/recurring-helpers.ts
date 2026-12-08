@@ -52,14 +52,18 @@ export function advanceFrequency(date: Date, frequency: string): Date {
  * recurrings. The [recurringId, date] unique constraint guarantees no duplicates
  * even if this runs many times per day.
  */
-export async function processDueRecurrings(userId: string): Promise<{ created: number }> {
+export async function processDueRecurrings(userId: string): Promise<{ created: number; notified: number }> {
   const now = new Date();
   const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
-  const due = await db.recurring.findMany({
-    where: { userId, isActive: true, nextRunDate: { lte: endOfToday } },
-  });
+  const soonEnd = new Date(endOfToday.getTime() + 3 * 86_400_000);
+
+  const [due, upcoming] = await Promise.all([
+    db.recurring.findMany({ where: { userId, isActive: true, nextRunDate: { lte: endOfToday } } }),
+    db.recurring.findMany({ where: { userId, isActive: true, nextRunDate: { gt: endOfToday, lte: soonEnd } } }),
+  ]);
 
   let created = 0;
+  let notified = 0;
   for (const r of due) {
     let next = new Date(Date.UTC(r.nextRunDate.getUTCFullYear(), r.nextRunDate.getUTCMonth(), r.nextRunDate.getUTCDate()));
     let iterations = 0;
@@ -81,6 +85,7 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
           },
         });
         created++;
+        notified++;
         lastPosted = next;
         await db.notification.upsert({
           where: { key: `recurring-posted-${r.id}-${next.toISOString().slice(0, 10)}` },
@@ -108,25 +113,31 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
     }
   }
 
-  // Upcoming-due reminders (next 3 days)
-  const soonEnd = new Date(endOfToday.getTime() + 3 * 86_400_000);
-  const upcoming = await db.recurring.findMany({
-    where: { userId, isActive: true, nextRunDate: { gt: endOfToday, lte: soonEnd } },
-  });
-  for (const r of upcoming) {
-    const dueKey = r.nextRunDate.toISOString().slice(0, 10);
-    await db.notification.upsert({
-      where: { key: `recurring-due-${r.id}-${dueKey}` },
-      update: {},
-      create: {
+  // Upcoming-due reminders (next 3 days) — only insert keys that don't already exist.
+  if (upcoming.length > 0) {
+    const candidates = upcoming.map((r) => {
+      const dueKey = r.nextRunDate.toISOString().slice(0, 10);
+      return { r, dueKey, key: `recurring-due-${r.id}-${dueKey}` };
+    });
+    const existing = await db.notification.findMany({
+      where: { key: { in: candidates.map((c) => c.key) } },
+      select: { key: true },
+    });
+    const existingSet = new Set(existing.map((e) => e.key));
+    const toCreate = candidates
+      .filter((c) => !existingSet.has(c.key))
+      .map((c) => ({
         userId,
-        key: `recurring-due-${r.id}-${dueKey}`,
+        key: c.key,
         type: "RECURRING",
         title: "Recurring transaction due soon",
-        message: `${r.description} (${r.type === "INCOME" ? "+" : "-"}${r.amount.toFixed(2)}) is due on ${dueKey}.`,
-      },
-    });
+        message: `${c.r.description} (${c.r.type === "INCOME" ? "+" : "-"}${c.r.amount.toFixed(2)}) is due on ${c.dueKey}.`,
+      }));
+    if (toCreate.length > 0) {
+      await db.notification.createMany({ data: toCreate, skipDuplicates: true });
+      notified += toCreate.length;
+    }
   }
 
-  return { created };
+  return { created, notified };
 }

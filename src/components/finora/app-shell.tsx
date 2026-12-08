@@ -16,23 +16,69 @@
 // components, hooks and stores render inside <main>.
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useFinoraStore, VIEW_META, type View } from "@/lib/store";
 import { useUpdateSettings, fetchMe } from "@/lib/hooks";
-import { localTodayKey } from "@/lib/format";
 import { FinoraLogo } from "@/components/finora/logo";
 import { useFin } from "@/components/finora/shared";
 import { NotificationsBell } from "@/components/finora/notifications-panel";
-import { TransactionModal } from "@/components/finora/transaction-modal";
 import { DashboardView } from "@/components/finora/dashboard-view";
-import { TransactionsView } from "@/components/finora/transactions-view";
-import { ReportsView } from "@/components/finora/reports-view";
-import { BudgetView } from "@/components/finora/budget-view";
-import { SavingsView } from "@/components/finora/savings-view";
-import { SettingsView } from "@/components/finora/settings-view";
+import { Skeleton } from "@/components/ui/skeleton";
+
+function ViewSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+      </div>
+      <Skeleton className="h-64 rounded-xl" />
+    </div>
+  );
+}
+
+const TransactionsView = dynamic(
+  () => import("@/components/finora/transactions-view").then((m) => m.TransactionsView),
+  { ssr: false, loading: ViewSkeleton }
+);
+const ReportsView = dynamic(
+  () => import("@/components/finora/reports-view").then((m) => m.ReportsView),
+  { ssr: false, loading: ViewSkeleton }
+);
+const BudgetView = dynamic(
+  () => import("@/components/finora/budget-view").then((m) => m.BudgetView),
+  { ssr: false, loading: ViewSkeleton }
+);
+const SavingsView = dynamic(
+  () => import("@/components/finora/savings-view").then((m) => m.SavingsView),
+  { ssr: false, loading: ViewSkeleton }
+);
+const SettingsView = dynamic(
+  () => import("@/components/finora/settings-view").then((m) => m.SettingsView),
+  { ssr: false, loading: ViewSkeleton }
+);
+const TransactionModal = dynamic(
+  () => import("@/components/finora/transaction-modal").then((m) => m.TransactionModal),
+  { ssr: false }
+);
+
+const VIEW_LOADERS: Partial<Record<View, () => Promise<unknown>>> = {
+  transactions: () => import("@/components/finora/transactions-view"),
+  reports: () => import("@/components/finora/reports-view"),
+  budget: () => import("@/components/finora/budget-view"),
+  savings: () => import("@/components/finora/savings-view"),
+  settings: () => import("@/components/finora/settings-view"),
+};
+
+function preloadView(v: View) {
+  void VIEW_LOADERS[v]?.();
+}
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -173,6 +219,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: (v: View) => void }) {
               key={item.id}
               type="button"
               onClick={() => go(item.id)}
+              onMouseEnter={() => preloadView(item.id)}
+              onFocus={() => preloadView(item.id)}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all w-full text-left",
@@ -193,6 +241,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: (v: View) => void }) {
         <button
           type="button"
           onClick={() => go("settings")}
+          onMouseEnter={() => preloadView("settings")}
+          onFocus={() => preloadView("settings")}
           className={cn(
             "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm w-full text-left transition-colors",
             view === "settings"
@@ -325,6 +375,7 @@ function BottomTab({
     <button
       type="button"
       onClick={() => onSelect(item.id)}
+      onTouchStart={() => preloadView(item.id)}
       aria-current={active ? "page" : undefined}
       className={cn(
         "relative flex h-full min-w-0 flex-col items-center justify-center gap-1 outline-none transition-colors",
@@ -346,8 +397,20 @@ export function AppShell() {
   const view = useFinoraStore((s) => s.view);
   const setView = useFinoraStore((s) => s.setView);
   const openTxModal = useFinoraStore((s) => s.openTxModal);
+  const txModalOpen = useFinoraStore((s) => s.txModal.open);
+  const txModalEverOpened = useFinoraStore((s) => s.txModalEverOpened);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+  );
   const fin = useFin();
   const today = useMemo(() => new Date(), []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => setIsDesktop(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const meta = VIEW_META[view];
 
@@ -394,7 +457,7 @@ export function AppShell() {
             <p className="truncate text-sm font-semibold leading-tight">{meta.title}</p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            <NotificationsBell variant="mobile" />
+            {!isDesktop && <NotificationsBell variant="mobile" />}
             <MobileProfileMenu />
           </div>
         </header>
@@ -408,7 +471,7 @@ export function AppShell() {
             </p>
           </div>
           <div className="flex items-center gap-2.5">
-            <NotificationsBell variant="desktop" />
+            {isDesktop && <NotificationsBell variant="desktop" />}
             <Button onClick={() => openTxModal()} className="font-semibold shadow-lg shadow-primary/20" aria-label="Add transaction">
               <span>Add Transaction</span>
             </Button>
@@ -463,7 +526,7 @@ export function AppShell() {
       </nav>
 
       {/* Global modals */}
-      <TransactionModal />
+      {(txModalOpen || txModalEverOpened) && <TransactionModal />}
     </div>
   );
 }

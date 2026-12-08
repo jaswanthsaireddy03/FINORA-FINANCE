@@ -8,28 +8,46 @@
 // mobile and uses the existing FINORA design language (StatCard / SectionCard).
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { addMonths, formatMonth, localMonthKey } from "@/lib/format";
 import type { AccountTransferInfo, BankAccountInfo, Goal, NetWorthItemInfo, RecurringBillInfo, SavingsEntry } from "@/lib/types";
-import { AccountModal } from "@/components/finora/account-modal";
-import { AccountDetailDialog } from "@/components/finora/account-detail-modal";
-import { SavingsEntryModal } from "@/components/finora/savings-entry-modal";
-import { TransferModal } from "@/components/finora/transfer-modal";
-import { BillModal } from "@/components/finora/bill-modal";
-import { NetWorthItemModal } from "@/components/finora/net-worth-item-modal";
-import { GoalFundModal } from "@/components/finora/goal-fund-modal";
-import { GoalModal } from "@/components/finora/goal-modal";
 import { OverviewTab, type SavingsActions } from "@/components/finora/savings/overview-tab";
-import { AccountsTab } from "@/components/finora/savings/accounts-tab";
-import { HistoryTab } from "@/components/finora/savings/history-tab";
-import { AnalyticsTab } from "@/components/finora/savings/analytics-tab";
-import { GoalsTab } from "@/components/finora/savings/goals-tab";
-import { BillsTab } from "@/components/finora/savings/bills-tab";
-import { NetWorthTab } from "@/components/finora/savings/net-worth-tab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useFin } from "@/components/finora/shared";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+
+function TabSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+      </div>
+      <Skeleton className="h-56 rounded-xl" />
+    </div>
+  );
+}
+
+const AccountsTab = dynamic(() => import("@/components/finora/savings/accounts-tab").then((m) => m.AccountsTab), { ssr: false, loading: TabSkeleton });
+const HistoryTab = dynamic(() => import("@/components/finora/savings/history-tab").then((m) => m.HistoryTab), { ssr: false, loading: TabSkeleton });
+const AnalyticsTab = dynamic(() => import("@/components/finora/savings/analytics-tab").then((m) => m.AnalyticsTab), { ssr: false, loading: TabSkeleton });
+const GoalsTab = dynamic(() => import("@/components/finora/savings/goals-tab").then((m) => m.GoalsTab), { ssr: false, loading: TabSkeleton });
+const BillsTab = dynamic(() => import("@/components/finora/savings/bills-tab").then((m) => m.BillsTab), { ssr: false, loading: TabSkeleton });
+const NetWorthTab = dynamic(() => import("@/components/finora/savings/net-worth-tab").then((m) => m.NetWorthTab), { ssr: false, loading: TabSkeleton });
+
+const AccountModal = dynamic(() => import("@/components/finora/account-modal").then((m) => m.AccountModal), { ssr: false });
+const AccountDetailDialog = dynamic(() => import("@/components/finora/account-detail-modal").then((m) => m.AccountDetailDialog), { ssr: false });
+const SavingsEntryModal = dynamic(() => import("@/components/finora/savings-entry-modal").then((m) => m.SavingsEntryModal), { ssr: false });
+const TransferModal = dynamic(() => import("@/components/finora/transfer-modal").then((m) => m.TransferModal), { ssr: false });
+const BillModal = dynamic(() => import("@/components/finora/bill-modal").then((m) => m.BillModal), { ssr: false });
+const NetWorthItemModal = dynamic(() => import("@/components/finora/net-worth-item-modal").then((m) => m.NetWorthItemModal), { ssr: false });
+const GoalModal = dynamic(() => import("@/components/finora/goal-modal").then((m) => m.GoalModal), { ssr: false });
+const GoalFundModal = dynamic(() => import("@/components/finora/goal-fund-modal").then((m) => m.GoalFundModal), { ssr: false });
 
 const TABS = [
   { value: "overview", label: "Overview" },
@@ -148,15 +166,31 @@ export function SavingsView() {
         </TabsContent>
       </Tabs>
 
-      {/* ── Shared modals ── */}
-      <AccountModal open={accountModal.open} onOpenChange={(o) => setAccountModal((s) => ({ ...s, open: o }))} editAccount={accountModal.edit} currency={fin.currency} />
-      <SavingsEntryModal open={entryModal.open} onOpenChange={(o) => setEntryModal((s) => ({ ...s, open: o }))} editEntry={entryModal.edit} defaultType={entryModal.type} />
-      <TransferModal open={transferModal.open} onOpenChange={(o) => setTransferModal((s) => ({ ...s, open: o }))} editTransfer={transferModal.edit} />
-      <BillModal open={billModal.open} onOpenChange={(o) => setBillModal((s) => ({ ...s, open: o }))} editBill={billModal.edit} />
-      <NetWorthItemModal open={nwModal.open} onOpenChange={(o) => setNwModal((s) => ({ ...s, open: o }))} editItem={nwModal.edit} defaultKind={nwModal.defaultKind} />
-      <GoalModal open={goalEdit.open} onOpenChange={(o) => setGoalEdit((s) => ({ ...s, open: o }))} editGoal={goalEdit.goal} />
-      <GoalFundModal open={goalFund.open} onOpenChange={(o) => setGoalFund((s) => ({ ...s, open: o }))} goal={goalFund.goal} />
-      <AccountDetailDialog account={detailAccount} open={!!detailAccount} onOpenChange={(o) => !o && setDetailAccount(null)} />
+      {/* ── Shared modals (loaded on demand) ── */}
+      {accountModal.open && (
+        <AccountModal open={accountModal.open} onOpenChange={(o) => setAccountModal((s) => ({ ...s, open: o }))} editAccount={accountModal.edit} currency={fin.currency} />
+      )}
+      {entryModal.open && (
+        <SavingsEntryModal open={entryModal.open} onOpenChange={(o) => setEntryModal((s) => ({ ...s, open: o }))} editEntry={entryModal.edit} defaultType={entryModal.type} />
+      )}
+      {transferModal.open && (
+        <TransferModal open={transferModal.open} onOpenChange={(o) => setTransferModal((s) => ({ ...s, open: o }))} editTransfer={transferModal.edit} />
+      )}
+      {billModal.open && (
+        <BillModal open={billModal.open} onOpenChange={(o) => setBillModal((s) => ({ ...s, open: o }))} editBill={billModal.edit} />
+      )}
+      {nwModal.open && (
+        <NetWorthItemModal open={nwModal.open} onOpenChange={(o) => setNwModal((s) => ({ ...s, open: o }))} editItem={nwModal.edit} defaultKind={nwModal.defaultKind} />
+      )}
+      {goalEdit.open && (
+        <GoalModal open={goalEdit.open} onOpenChange={(o) => setGoalEdit((s) => ({ ...s, open: o }))} editGoal={goalEdit.goal} />
+      )}
+      {goalFund.open && (
+        <GoalFundModal open={goalFund.open} onOpenChange={(o) => setGoalFund((s) => ({ ...s, open: o }))} goal={goalFund.goal} />
+      )}
+      {detailAccount && (
+        <AccountDetailDialog account={detailAccount} open={!!detailAccount} onOpenChange={(o) => !o && setDetailAccount(null)} />
+      )}
     </div>
   );
 }

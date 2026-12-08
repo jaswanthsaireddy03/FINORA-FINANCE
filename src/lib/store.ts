@@ -25,6 +25,7 @@ interface FinoraState {
   settings: UserSettings | null;
   view: View;
   txModal: TxModalState;
+  txModalEverOpened: boolean;
   sidebarOpen: boolean;
   setAuth: (user: User | null, settings: UserSettings | null) => void;
   setView: (view: View) => void;
@@ -38,11 +39,13 @@ export const useFinoraStore = create<FinoraState>((set) => ({
   settings: null,
   view: "dashboard",
   txModal: { open: false, editTx: null, defaultType: "EXPENSE" },
+  txModalEverOpened: false,
   sidebarOpen: false,
   setAuth: (user, settings) => set({ user, settings }),
   setView: (view) => set({ view, sidebarOpen: false }),
   openTxModal: (opts) =>
     set({
+      txModalEverOpened: true,
       txModal: {
         open: true,
         editTx: opts?.editTx ?? null,

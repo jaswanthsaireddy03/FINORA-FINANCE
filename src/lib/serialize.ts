@@ -7,7 +7,7 @@ export function serializeCategory(c: Category) {
   return { id: c.id, name: c.name, type: c.type, color: c.color, isCustom: c.isCustom };
 }
 
-export function serializeTransaction(t: Transaction & { category: Category; account?: BankAccount | null }) {
+export function serializeTransaction(t: Transaction & { category: Category; account?: Pick<BankAccount, "name"> | null }) {
   return {
     id: t.id,
     type: t.type,
@@ -25,7 +25,7 @@ export function serializeTransaction(t: Transaction & { category: Category; acco
   };
 }
 
-export function serializeGoal(g: Goal & { account?: BankAccount | null }) {
+export function serializeGoal(g: Goal & { account?: Pick<BankAccount, "name"> | null }) {
   const progress = g.targetAmount > 0 ? Math.min(100, Math.round((g.savedAmount / g.targetAmount) * 100)) : 0;
   return {
     id: g.id,

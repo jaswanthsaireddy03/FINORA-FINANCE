@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { serializeNetWorthItem } from "@/lib/serialize";
 import { computeBalances, loadMovements } from "@/lib/accounts";
 import { round2 } from "@/lib/format";
@@ -13,13 +13,15 @@ export const dynamic = "force-dynamic";
 //               tracked accounts, so nothing is double-counted).
 //   Liabilities = manually entered loans / credit-card balances / other debt.
 export async function GET() {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
-  const [rows, items] = await Promise.all([
-    loadMovements(auth.user.id),
-    db.netWorthItem.findMany({ where: { userId: auth.user.id }, orderBy: [{ kind: "asc" }, { createdAt: "desc" }] }),
+  const [exists, rows, items] = await Promise.all([
+    userExists(userId),
+    loadMovements(userId),
+    db.netWorthItem.findMany({ where: { userId }, orderBy: [{ kind: "asc" }, { createdAt: "desc" }] }),
   ]);
+  if (!exists) return unauthorizedResponse();
   const balances = computeBalances(rows);
 
   const accountsTotal = rows.accounts.reduce((s, a) => round2(s + (balances.get(a.id)?.balance ?? 0)), 0);

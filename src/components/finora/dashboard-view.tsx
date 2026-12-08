@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useSummary, useTransactions, useUpdateSettings } from "@/lib/hooks";
 import { useFinoraStore } from "@/lib/store";
@@ -8,12 +9,19 @@ import { clamp, daysInMonth, formatMonth, localMonthKey, localTodayKey, pad } fr
 import { downloadFile } from "@/lib/api";
 import { DeltaBadge, EmptyState, SectionCard, StatCard, useFin } from "@/components/finora/shared";
 import { TransactionsTable } from "@/components/finora/transactions-table";
-import { TransactionDetailsDialog } from "@/components/finora/transaction-details-dialog";
 import { GoalsSection } from "@/components/finora/goals-section";
 import { RecurringSection } from "@/components/finora/recurring-section";
 import { FinancialCalendar } from "@/components/finora/financial-calendar";
 import { DashboardDateFilter } from "@/components/finora/dashboard-date-filter";
-import { CsvImportModal } from "@/components/finora/csv-import-modal";
+
+const TransactionDetailsDialog = dynamic(
+  () => import("@/components/finora/transaction-details-dialog").then((m) => m.TransactionDetailsDialog),
+  { ssr: false }
+);
+const CsvImportModal = dynamic(
+  () => import("@/components/finora/csv-import-modal").then((m) => m.CsvImportModal),
+  { ssr: false }
+);
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -429,8 +437,8 @@ function RecentTransactions({ month }: { month: string }) {
         )}
       </div>
 
-      <TransactionDetailsDialog transaction={viewTx} open={!!viewTx} onOpenChange={(o) => !o && setViewTx(null)} />
-      <CsvImportModal open={importOpen} onOpenChange={setImportOpen} />
+      {viewTx && <TransactionDetailsDialog transaction={viewTx} open={!!viewTx} onOpenChange={(o) => !o && setViewTx(null)} />}
+      {importOpen && <CsvImportModal open={importOpen} onOpenChange={setImportOpen} />}
     </SectionCard>
   );
 }

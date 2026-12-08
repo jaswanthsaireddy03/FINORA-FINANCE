@@ -13,7 +13,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
           queries: {
             retry: 1,
             refetchOnWindowFocus: false,
-            staleTime: 15_000,
+            staleTime: 2 * 60_000,
+            gcTime: 15 * 60_000,
           },
         },
       })

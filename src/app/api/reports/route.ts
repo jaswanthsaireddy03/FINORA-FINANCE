@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { dateKey, formatMonth, monthKey, monthLabel, round2, safeDiv, weekdayShort } from "@/lib/format";
 import type { CategoryBreakdown, Insight, ReportsResponse, ReportRangeKey } from "@/lib/types";
 
@@ -28,9 +28,8 @@ function addUTCMonths(d: Date, n: number): Date {
 // GET /api/reports?range=thisMonth&from=&to=
 // Every figure is derived from the authenticated user's real transactions.
 export async function GET(req: NextRequest) {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
-  const userId = auth.user.id;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const sp = req.nextUrl.searchParams;
   const key = (sp.get("range") || "thisMonth") as ReportRangeKey;
@@ -75,11 +74,32 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // ---- load the user's transactions in range (with categories) ----
-  const txs = await db.transaction.findMany({
-    where: { userId, date: { ...(from ? { gte: from } : {}), lte: to } },
-    include: { category: true },
-  });
+  const prevDays = from ? Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY) + 1) : 0;
+  const prevFrom = from ? addDays(from, -prevDays) : null;
+  const prevTo = from ? addDays(from, -1) : null;
+
+  // ---- load transactions + previous-period totals in parallel ----
+  const [exists, txs, prevGroup] = await Promise.all([
+    userExists(userId),
+    db.transaction.findMany({
+      where: { userId, date: { ...(from ? { gte: from } : {}), lte: to } },
+      select: {
+        type: true,
+        amount: true,
+        date: true,
+        category: { select: { name: true, color: true } },
+      },
+    }),
+    prevFrom && prevTo
+      ? db.transaction.groupBy({
+          by: ["type"],
+          where: { userId, date: { gte: prevFrom, lte: prevTo } },
+          _sum: { amount: true },
+          _count: { id: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  if (!exists) return unauthorizedResponse();
 
   const income = round2(txs.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0));
   const expenses = round2(txs.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0));
@@ -111,23 +131,14 @@ export async function GET(req: NextRequest) {
   const topCat = expenseByCategory[0] ?? null;
 
   // ---- previous equivalent period ----
-  let prev = { income: 0, expenses: 0, net: 0, transactions: 0 };
-  if (from) {
-    const days = Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY) + 1);
-    const prevFrom = addDays(from, -days);
-    const prevTo = addDays(from, -1);
-    const prevTxs = await db.transaction.findMany({
-      where: { userId, date: { gte: prevFrom, lte: prevTo } },
-      select: { type: true, amount: true },
-    });
-    prev = {
-      income: round2(prevTxs.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0)),
-      expenses: round2(prevTxs.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0)),
-      net: 0,
-      transactions: prevTxs.length,
-    };
-    prev.net = round2(prev.income - prev.expenses);
-  }
+  const prevIncome = round2(prevGroup.find((g) => g.type === "INCOME")?._sum.amount ?? 0);
+  const prevExpenses = round2(prevGroup.find((g) => g.type === "EXPENSE")?._sum.amount ?? 0);
+  const prev = {
+    income: prevIncome,
+    expenses: prevExpenses,
+    net: round2(prevIncome - prevExpenses),
+    transactions: prevGroup.reduce((s, g) => s + g._count.id, 0),
+  };
 
   // ---- monthly trend (range months, expanded to >= 6 points, capped at 24) ----
   const trendEnd = monthKey(to);

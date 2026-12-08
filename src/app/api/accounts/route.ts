@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, requireUser, unauthorizedResponse, userExists } from "@/lib/auth";
 import { serializeAccount } from "@/lib/serialize";
 import { ACCOUNT_TYPES, ACCOUNT_PURPOSES, computeBalances, isSavingsAccount, loadMovements, totalSavings } from "@/lib/accounts";
 import { round2 } from "@/lib/format";
@@ -21,10 +21,11 @@ const createSchema = z.object({
 
 // GET /api/accounts — all accounts with derived balances + combined totals.
 export async function GET() {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
-  const rows = await loadMovements(auth.user.id);
+  const [exists, rows] = await Promise.all([userExists(userId), loadMovements(userId)]);
+  if (!exists) return unauthorizedResponse();
   const balances = computeBalances(rows);
 
   const accounts = rows.accounts

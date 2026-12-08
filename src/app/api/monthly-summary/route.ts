@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { addMonths, monthRange, round2, safeDiv, formatMonth } from "@/lib/format";
 import type { MonthlySummaryResponse } from "@/lib/types";
 
@@ -12,7 +12,7 @@ async function computeMonth(userId: string, month: string) {
   const { from, to } = monthRange(month);
   const txs = await db.transaction.findMany({
     where: { userId, date: { gte: from, lte: to } },
-    include: { category: true },
+    select: { type: true, amount: true, category: { select: { name: true } } },
   });
   const income = round2(txs.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0));
   const expenses = round2(txs.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0));
@@ -36,14 +36,18 @@ async function computeMonth(userId: string, month: string) {
 
 // GET /api/monthly-summary?month=YYYY-MM — full month summary + previous month comparison.
 export async function GET(req: NextRequest) {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const month = req.nextUrl.searchParams.get("month") ?? "";
   if (!MONTH_RE.test(month)) return NextResponse.json({ error: "Invalid month." }, { status: 400 });
 
-  const cur = await computeMonth(auth.user.id, month);
-  const prev = await computeMonth(auth.user.id, addMonths(month, -1));
+  const [exists, cur, prev] = await Promise.all([
+    userExists(userId),
+    computeMonth(userId, month),
+    computeMonth(userId, addMonths(month, -1)),
+  ]);
+  if (!exists) return unauthorizedResponse();
 
   const body: MonthlySummaryResponse = {
     month,

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, requireUser, unauthorizedResponse, userExists } from "@/lib/auth";
 import { serializeGoal } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
@@ -18,13 +18,18 @@ const createSchema = z.object({
 });
 
 export async function GET() {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
-  const goals = await db.goal.findMany({
-    where: { userId: auth.user.id },
-    include: { account: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
+
+  const [exists, goals] = await Promise.all([
+    userExists(userId),
+    db.goal.findMany({
+      where: { userId },
+      include: { account: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+  if (!exists) return unauthorizedResponse();
   return NextResponse.json(goals.map(serializeGoal));
 }
 

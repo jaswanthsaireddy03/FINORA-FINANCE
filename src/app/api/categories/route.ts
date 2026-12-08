@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, requireUser, unauthorizedResponse, userExists } from "@/lib/auth";
 import { isPaletteColor } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
@@ -13,20 +13,23 @@ const schema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const type = req.nextUrl.searchParams.get("type");
-  const categories = await db.category.findMany({
-    where: {
-      userId: auth.user.id,
-      ...(type === "INCOME" || type === "EXPENSE" ? { type } : {}),
-    },
-    orderBy: [{ type: "asc" }, { name: "asc" }],
-  });
-  return NextResponse.json(
-    categories.map((c) => ({ id: c.id, name: c.name, type: c.type, color: c.color, isCustom: c.isCustom }))
-  );
+  const [exists, categories] = await Promise.all([
+    userExists(userId),
+    db.category.findMany({
+      where: {
+        userId,
+        ...(type === "INCOME" || type === "EXPENSE" ? { type } : {}),
+      },
+      select: { id: true, name: true, type: true, color: true, isCustom: true },
+      orderBy: [{ type: "asc" }, { name: "asc" }],
+    }),
+  ]);
+  if (!exists) return unauthorizedResponse();
+  return NextResponse.json(categories);
 }
 
 export async function POST(req: NextRequest) {

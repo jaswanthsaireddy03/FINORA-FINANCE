@@ -95,6 +95,7 @@ model Transaction {
   @@unique([recurringId, date])
   @@index([userId, date])
   @@index([userId, type])
+  @@index([userId, type, date])
   @@index([userId, categoryId])
   @@index([userId, accountId])
 }
@@ -146,6 +147,7 @@ model Recurring {
   category     Category      @relation(fields: [categoryId], references: [id])
 
   @@index([userId, isActive])
+  @@index([userId, isActive, nextRunDate])
 }
 
 model Goal {
@@ -201,6 +203,7 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
+  @@index([userId, createdAt])
 }
 
 // ============ BANK ACCOUNTS, SAVINGS & TRANSFERS ============
@@ -313,6 +316,7 @@ model RecurringBill {
 
   @@index([userId, isActive])
   @@index([userId, dueDate])
+  @@index([userId, isActive, dueDate])
 }
 
 // Manually entered net-worth items: investments, loans, credit-card balances…

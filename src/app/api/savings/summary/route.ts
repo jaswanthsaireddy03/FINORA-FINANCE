@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { computeBalances, computeSavingsFlows, isSavingsAccount, loadMovements, totalSavings } from "@/lib/accounts";
 import { notifySavingsDrop } from "@/lib/alerts";
 import { ensureSettings } from "@/lib/seed";
@@ -14,13 +14,21 @@ const MONTH_RE = /^\d{4}-\d{2}$/;
 // summary cards, month-over-month context and every analytics series. All
 // values are computed from actual records (never fake data).
 export async function GET(req: NextRequest) {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const monthParam = req.nextUrl.searchParams.get("month") ?? "";
   const month = MONTH_RE.test(monthParam) ? monthParam : monthKey(new Date());
 
-  const rows = await loadMovements(auth.user.id);
+  const dropKey = `savdrop-${userId}-${month}`;
+  const [exists, rows, settings, existingDrop] = await Promise.all([
+    userExists(userId),
+    loadMovements(userId),
+    ensureSettings(userId),
+    db.notification.findUnique({ where: { key: dropKey }, select: { id: true } }),
+  ]);
+  if (!exists) return unauthorizedResponse();
+
   const balances = computeBalances(rows);
   const savingsIds = new Set(rows.accounts.filter(isSavingsAccount).map((a) => a.id));
 
@@ -43,12 +51,11 @@ export async function GET(req: NextRequest) {
     .reduce((s, a) => round2(s + (startBalances.get(a.id)?.balance ?? 0)), 0);
 
   // ---- Savings-drop alert (Module 6: significant savings decrease) ----
-  const settings = await ensureSettings(auth.user.id);
-  if (monthStartSavings > 0) {
+  if (!existingDrop && monthStartSavings > 0) {
     const drop = monthStartSavings - totalSavingsNow;
     const pctDrop = (drop / monthStartSavings) * 100;
     if (drop > 0 && pctDrop >= settings.savingsDropPercent) {
-      await notifySavingsDrop(auth.user.id, month, pctDrop, drop, settings.currency);
+      await notifySavingsDrop(userId, month, pctDrop, drop, settings.currency);
     }
   }
 

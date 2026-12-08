@@ -1,13 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useDeleteRecurring, useRecurring, useSaveRecurring } from "@/lib/hooks";
 import type { Recurring } from "@/lib/types";
 import { FREQUENCY_LABELS } from "@/lib/constants";
 import { dateKey, formatDate } from "@/lib/format";
 import { CategoryBadge, ConfirmDialog, EmptyState, SectionCard, useFin } from "@/components/finora/shared";
-import { RecurringModal } from "@/components/finora/recurring-modal";
+
+const RecurringModal = dynamic(
+  () => import("@/components/finora/recurring-modal").then((m) => m.RecurringModal),
+  { ssr: false }
+);
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -214,7 +219,7 @@ export function RecurringSection() {
         </>
       )}
 
-      <RecurringModal open={modalOpen} onOpenChange={setModalOpen} editRecurring={editItem} />
+      {modalOpen && <RecurringModal open={modalOpen} onOpenChange={setModalOpen} editRecurring={editItem} />}
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(o) => !o && setDeleteTarget(null)}

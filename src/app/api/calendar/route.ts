@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { dateKey, monthRange, round2 } from "@/lib/format";
 import type { CalendarResponse } from "@/lib/types";
 
@@ -12,29 +12,37 @@ const MONTH_RE = /^\d{4}-\d{2}$/;
 // savings deposits/withdrawals, transfers, bills) + upcoming recurring and
 // bill markers. Clicking a day shows everything that happened on it.
 export async function GET(req: NextRequest) {
-  const auth = await requireUser();
-  if ("response" in auth) return auth.response;
+  const userId = await getVerifiedCookieUserId();
+  if (!userId) return unauthorizedResponse();
 
   const month = req.nextUrl.searchParams.get("month") ?? "";
   if (!MONTH_RE.test(month)) return NextResponse.json({ error: "Invalid month." }, { status: 400 });
   const { from, to } = monthRange(month);
 
-  const [txs, recurrings, savingsTxs, transfers, bills] = await Promise.all([
+  const [exists, txs, recurrings, savingsTxs, transfers, bills] = await Promise.all([
+    userExists(userId),
     db.transaction.findMany({
-      where: { userId: auth.user.id, date: { gte: from, lte: to } },
+      where: { userId, date: { gte: from, lte: to } },
       select: { date: true, type: true, amount: true },
     }),
-    db.recurring.findMany({ where: { userId: auth.user.id, isActive: true } }),
+    db.recurring.findMany({
+      where: { userId, isActive: true },
+      select: { nextRunDate: true, frequency: true, description: true, amount: true, type: true },
+    }),
     db.savingsTransaction.findMany({
-      where: { userId: auth.user.id, date: { gte: from, lte: to } },
+      where: { userId, date: { gte: from, lte: to } },
       select: { date: true, type: true, amount: true },
     }),
     db.accountTransfer.findMany({
-      where: { userId: auth.user.id, date: { gte: from, lte: to } },
+      where: { userId, date: { gte: from, lte: to } },
       select: { date: true, amount: true, status: true },
     }),
-    db.recurringBill.findMany({ where: { userId: auth.user.id, isActive: true } }),
+    db.recurringBill.findMany({
+      where: { userId, isActive: true },
+      select: { dueDate: true, frequency: true, name: true, amount: true },
+    }),
   ]);
+  if (!exists) return unauthorizedResponse();
 
   const days: Record<number, CalendarResponse["days"][number]> = {};
   const day = (d: Date) => {

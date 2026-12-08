@@ -92,27 +92,38 @@ export async function checkBudgetNotifications(user: User, month: string) {
 }
 
 /** Previous-month summary notification, created once when a new month starts. */
-export async function maybeMonthlySummaryNotification(userId: string) {
+export async function maybeMonthlySummaryNotification(userId: string): Promise<boolean> {
   const today = new Date();
   const thisMonth = monthKey(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)));
   const [y, m] = thisMonth.split("-").map(Number);
   const prev = monthKey(new Date(Date.UTC(y, m - 2, 1)));
+  const summaryKey = `monthly-summary-${userId}-${prev}`;
+
+  // Fast exit: if the previous-month summary was already recorded, skip all scans.
+  const already = await db.notification.findUnique({ where: { key: summaryKey }, select: { id: true } });
+  if (already) return false;
+
   const { from, to } = monthRange(prev);
-  const txs = await db.transaction.findMany({
-    where: { userId, date: { gte: from, lte: to } },
-    select: { type: true, amount: true },
-  });
-  if (txs.length === 0) return;
-  const income = txs.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0);
-  const expenses = txs.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0);
+  const [grouped, count, settings] = await Promise.all([
+    db.transaction.groupBy({
+      by: ["type"],
+      where: { userId, date: { gte: from, lte: to } },
+      _sum: { amount: true },
+    }),
+    db.transaction.count({ where: { userId, date: { gte: from, lte: to } } }),
+    ensureSettings(userId),
+  ]);
+  if (count === 0) return false;
+  const income = grouped.find((g) => g.type === "INCOME")?._sum.amount ?? 0;
+  const expenses = grouped.find((g) => g.type === "EXPENSE")?._sum.amount ?? 0;
   const net = income - expenses;
-  const settings = await ensureSettings(userId);
   const fmt = (n: number) => formatMoney(n, settings.currency, { decimals: 0 });
   await createNotificationIfAbsent(
     userId,
-    `monthly-summary-${userId}-${prev}`,
+    summaryKey,
     "SUMMARY",
     `Monthly summary: ${prev}`,
-    `Income ${fmt(income)} · Expenses ${fmt(expenses)} · ${net >= 0 ? "Saved" : "Net"} ${fmt(net)} across ${txs.length} transactions.`
+    `Income ${fmt(income)} · Expenses ${fmt(expenses)} · ${net >= 0 ? "Saved" : "Net"} ${fmt(net)} across ${count} transactions.`
   );
+  return true;
 }
