@@ -413,7 +413,7 @@ function DaySheet({
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent
-        className="flex max-h-[80dvh] w-full flex-col gap-0 overflow-hidden p-0 max-md:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-md:rounded-b-xl max-md:border-b"
+        className="flex max-h-[85dvh] w-full flex-col gap-0 overflow-hidden p-0"
       >
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/40" aria-hidden="true" />
         <DialogHeader className="border-b border-border/70 px-4 pt-2 pb-3 text-left">
@@ -432,7 +432,7 @@ function DaySheet({
         </DialogHeader>
 
         {/* Independently scrolling body (proven modal-scroll contract). */}
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 pb-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 pb-[calc(1cm+env(safe-area-inset-bottom))]">
           {/* Day summary */}
           <div className="grid grid-cols-2 gap-2" aria-label="Day summary">
             <SummaryTile label="Income" value={fin.money(income)} className="text-income" />

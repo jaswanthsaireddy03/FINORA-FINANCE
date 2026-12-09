@@ -38,12 +38,61 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px]",
+        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] touch-none overscroll-none",
         className
       )}
       {...props}
     />
   )
+}
+
+let openDialogCount = 0
+let savedStyles: {
+  htmlOverflowY: string
+  htmlOverscroll: string
+  bodyOverflowY: string
+  bodyPaddingRight: string
+} | null = null
+
+function DialogScrollLock() {
+  React.useEffect(() => {
+    const bridge = (window as Window & { FinoraNative?: { setModalOpen?: (open: boolean) => void } }).FinoraNative
+    if (openDialogCount === 0) {
+      const html = document.documentElement
+      const body = document.body
+      const scrollbarWidth = window.innerWidth - html.clientWidth
+      savedStyles = {
+        htmlOverflowY: html.style.overflowY,
+        htmlOverscroll: html.style.overscrollBehaviorY,
+        bodyOverflowY: body.style.overflowY,
+        bodyPaddingRight: body.style.paddingRight,
+      }
+      html.style.overflowY = "hidden"
+      html.style.overscrollBehaviorY = "none"
+      body.style.overflowY = "hidden"
+      if (scrollbarWidth > 0) {
+        body.style.paddingRight = `${scrollbarWidth}px`
+      }
+      bridge?.setModalOpen?.(true)
+    }
+    openDialogCount += 1
+
+    return () => {
+      openDialogCount = Math.max(0, openDialogCount - 1)
+      if (openDialogCount === 0 && savedStyles) {
+        const html = document.documentElement
+        const body = document.body
+        html.style.overflowY = savedStyles.htmlOverflowY
+        html.style.overscrollBehaviorY = savedStyles.htmlOverscroll
+        body.style.overflowY = savedStyles.bodyOverflowY
+        body.style.paddingRight = savedStyles.bodyPaddingRight
+        savedStyles = null
+        bridge?.setModalOpen?.(false)
+      }
+    }
+  }, [])
+
+  return null
 }
 
 function DialogContent({
@@ -54,24 +103,14 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
-  React.useEffect(() => {
-    const prevOverscroll = document.documentElement.style.overscrollBehaviorY
-    document.documentElement.style.overscrollBehaviorY = "contain"
-    const bridge = (window as Window & { FinoraNative?: { setModalOpen?: (open: boolean) => void } }).FinoraNative
-    bridge?.setModalOpen?.(true)
-    return () => {
-      document.documentElement.style.overscrollBehaviorY = prevOverscroll
-      bridge?.setModalOpen?.(false)
-    }
-  }, [])
-
   return (
     <DialogPortal data-slot="dialog-portal">
+      <DialogScrollLock />
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg",
+          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg overscroll-contain",
           // Mobile presentation (<768px): edge-to-edge bottom sheet with a
           // slide-up entrance — the native app pattern. Desktop (lg+) and the
           // centered-dialog look at md+ are completely unchanged.

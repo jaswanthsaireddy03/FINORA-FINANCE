@@ -121,11 +121,22 @@ export function SavingsEntryModal({
   };
 
   const amount = Number(amountStr || 0);
+  const priorEffect = useMemo(() => {
+    if (!editEntry || !selectedAccount) return 0;
+    let eff = 0;
+    if (editEntry.accountId === selectedAccount.id) {
+      eff += editEntry.type === "DEPOSIT" ? editEntry.amount : -editEntry.amount;
+    }
+    if (editEntry.counterAccountId && editEntry.counterAccountId === selectedAccount.id) {
+      eff += editEntry.type === "DEPOSIT" ? -editEntry.amount : editEntry.amount;
+    }
+    return eff;
+  }, [editEntry, selectedAccount]);
+
+  const baseBalance = selectedAccount ? Math.round((selectedAccount.balance - priorEffect) * 100) / 100 : 0;
   const projected =
     selectedAccount && amount > 0
-      ? entryType === "DEPOSIT"
-        ? selectedAccount.balance + amount
-        : selectedAccount.balance - amount
+      ? Math.round((entryType === "DEPOSIT" ? baseBalance + amount : baseBalance - amount) * 100) / 100
       : null;
 
   return (
@@ -258,8 +269,10 @@ export function SavingsEntryModal({
       {projected != null && selectedAccount && (
         <div className="rounded-xl border border-border/70 bg-muted/25 p-3.5 text-xs leading-relaxed">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground">Current balance</span>
-            <span className="font-semibold finora-numeric">{fin.money(selectedAccount.balance)}</span>
+            <span className="text-muted-foreground">
+              {editEntry && priorEffect !== 0 ? "Balance before entry" : "Current balance"}
+            </span>
+            <span className="font-semibold finora-numeric">{fin.money(baseBalance)}</span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-2">
             <span className="text-muted-foreground">{entryType === "DEPOSIT" ? "This deposit" : "This withdrawal"}</span>
