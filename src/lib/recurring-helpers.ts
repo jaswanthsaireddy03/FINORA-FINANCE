@@ -1,9 +1,11 @@
 // Shared recurring-transaction helpers (NOT a route file — route files may only export handlers).
 import { db } from "@/lib/db";
 import type { Recurring } from "@/lib/types";
-import type { Prisma } from "@prisma/client";
+import type { BankAccount, Prisma } from "@prisma/client";
 
-type RecurringWithCategory = Prisma.RecurringGetPayload<{ include: { category: true } }>;
+type RecurringWithCategory = Prisma.RecurringGetPayload<{ include: { category: true } }> & {
+  account?: Pick<BankAccount, "name"> | null;
+};
 
 export function serializeRecurring(r: RecurringWithCategory): Recurring {
   return {
@@ -20,6 +22,8 @@ export function serializeRecurring(r: RecurringWithCategory): Recurring {
       color: r.category.color,
       isCustom: r.category.isCustom,
     },
+    accountId: r.accountId,
+    accountName: r.account?.name ?? null,
     frequency: r.frequency as Recurring["frequency"],
     startDate: r.startDate.toISOString(),
     nextRunDate: r.nextRunDate.toISOString(),
@@ -58,8 +62,14 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
   const soonEnd = new Date(endOfToday.getTime() + 3 * 86_400_000);
 
   const [due, upcoming] = await Promise.all([
-    db.recurring.findMany({ where: { userId, isActive: true, nextRunDate: { lte: endOfToday } } }),
-    db.recurring.findMany({ where: { userId, isActive: true, nextRunDate: { gt: endOfToday, lte: soonEnd } } }),
+    db.recurring.findMany({
+      where: { userId, isActive: true, nextRunDate: { lte: endOfToday } },
+      include: { account: { select: { name: true } } },
+    }),
+    db.recurring.findMany({
+      where: { userId, isActive: true, nextRunDate: { gt: endOfToday, lte: soonEnd } },
+      include: { account: { select: { name: true } } },
+    }),
   ]);
 
   let created = 0;
@@ -81,6 +91,7 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
             notes: r.notes,
             date: next,
             categoryId: r.categoryId,
+            accountId: r.accountId ?? null,
             recurringId: r.id,
           },
         });
@@ -95,7 +106,7 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
             key: `recurring-posted-${r.id}-${next.toISOString().slice(0, 10)}`,
             type: "RECURRING",
             title: "Recurring transaction posted",
-            message: `${r.description} — ${r.type === "INCOME" ? "+" : "-"}${r.amount.toFixed(2)} (${r.frequency.toLowerCase()}).`,
+            message: `${r.description}${r.account ? ` (${r.account.name})` : ""} — ${r.type === "INCOME" ? "+" : "-"}${r.amount.toFixed(2)} (${r.frequency.toLowerCase()}).`,
           },
         });
       } else {
@@ -131,7 +142,7 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
         key: c.key,
         type: "RECURRING",
         title: "Recurring transaction due soon",
-        message: `${c.r.description} (${c.r.type === "INCOME" ? "+" : "-"}${c.r.amount.toFixed(2)}) is due on ${c.dueKey}.`,
+        message: `${c.r.description}${c.r.account ? ` (${c.r.account.name})` : ""} (${c.r.type === "INCOME" ? "+" : "-"}${c.r.amount.toFixed(2)}) is due on ${c.dueKey}.`,
       }));
     if (toCreate.length > 0) {
       await db.notification.createMany({ data: toCreate, skipDuplicates: true });

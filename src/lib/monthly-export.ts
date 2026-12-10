@@ -1,4 +1,23 @@
-import { formatDate, getCurrencySymbol } from "@/lib/format";
+import type ExcelJS from "exceljs";
+import { formatDate, getCurrencySymbol, parseDateKey, round2 } from "@/lib/format";
+import {
+  EXCEL_COLORS,
+  EXCEL_FONT,
+  type ExcelColumnDef,
+  applyTotalsRowBaseStyle,
+  cardSpans,
+  colLetter,
+  currencyNumFmt,
+  estimateWrappedLines,
+  formatLocalDateTime,
+  mapExcelDateFormat,
+  renderSummaryCardRow,
+  renderTitleBanner,
+  styleTableHeaderRow,
+  thinBoxBorder,
+  toExcelDayDate,
+  toExcelTimeSerialDate,
+} from "@/lib/excel-styles";
 
 export interface MonthlyExportBundle {
   meta: {
@@ -7,6 +26,8 @@ export interface MonthlyExportBundle {
     generatedAt: string;
     userName: string;
     currency: string;
+    dateFormat?: string;
+    tzOffsetMinutes?: number;
   };
   overview: {
     openingAvailableBalance: number;
@@ -132,6 +153,7 @@ export interface MonthlyExportBundle {
   register: {
     id: string;
     date: string;
+    createdAt?: string;
     description: string;
     category: string;
     transactionType: string;
@@ -139,14 +161,10 @@ export interface MonthlyExportBundle {
     bankName: string;
     amount: number;
     currency: string;
+    isSavingsSourced?: boolean;
     savingsClassification: string;
     notes: string;
   }[];
-}
-
-function csvEscape(v: string | number): string {
-  const s = String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function fileSlug(label: string): string {
@@ -164,134 +182,376 @@ function triggerDownload(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-/** Complete 11-column bordered Excel (.xlsx) export for the selected month. */
-export async function generateMonthlyExcel(bundle: MonthlyExportBundle): Promise<number> {
+/** Builds the formatted Monthly Transaction Register + Summary & Breakdowns .xlsx buffer. */
+export async function buildMonthlyExcelBuffer(bundle: MonthlyExportBundle): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "FINORA";
+  wb.lastModifiedBy = bundle.meta.userName;
   wb.created = new Date();
+  wb.modified = new Date();
 
-  const thinBorder = {
-    top: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
-    left: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
-    bottom: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
-    right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
-  };
-  const headerFill = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FF0B1626" } };
-  const zebraFill = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFF8FAFC" } };
-  const titleFill = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FF0D9488" } };
+  const dateFormat = bundle.meta.dateFormat ?? "MMM dd, yyyy";
+  const tzOffsetMinutes = bundle.meta.tzOffsetMinutes ?? 0;
+  const excelDateFmt = mapExcelDateFormat(dateFormat);
+  const moneyFmt = currencyNumFmt(bundle.meta.currency, false);
+  const signedMoneyFmt = currencyNumFmt(bundle.meta.currency, true);
+  const sym = getCurrencySymbol(bundle.meta.currency);
+  const generatedLabel = formatLocalDateTime(new Date(bundle.meta.generatedAt), tzOffsetMinutes, dateFormat);
 
-  // ── Sheet 1: Complete Transaction Register ──
-  const ws = wb.addWorksheet("Transaction Register", { views: [{ state: "frozen", ySplit: 3 }] });
-
-  ws.mergeCells("A1:K1");
-  const titleCell = ws.getCell("A1");
-  titleCell.value = `FINORA — Monthly Transaction Register (${bundle.meta.label})`;
-  titleCell.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
-  titleCell.fill = headerFill;
-  titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
-  ws.getRow(1).height = 26;
-
-  ws.mergeCells("A2:K2");
-  const subCell = ws.getCell("A2");
-  subCell.value = `Prepared for: ${bundle.meta.userName}   |   Currency: ${bundle.meta.currency}   |   Records: ${bundle.register.length}   |   Generated: ${formatDate(bundle.meta.generatedAt, "MMM dd, yyyy HH:mm")}`;
-  subCell.font = { size: 9.5, color: { argb: "FFFFFFFF" } };
-  subCell.fill = titleFill;
-  subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
-  ws.getRow(2).height = 20;
-
-  const headers = [
-    "Date",
-    "Description",
-    "Category",
-    "Transaction Type",
-    "Account Name",
-    "Bank Name",
-    "Amount",
-    "Currency",
-    "Savings Classification",
-    "Notes",
-    "Record ID",
+  const HEADER_ROW = 10;
+  const columns: ExcelColumnDef[] = [
+    { header: "#", align: "center", minWidth: 6, maxWidth: 8 },
+    { header: "Date", align: "center", minWidth: 14, maxWidth: 16 },
+    { header: "Time", align: "center", minWidth: 12, maxWidth: 14 },
+    { header: "Description", align: "left", minWidth: 26, maxWidth: 40, wrap: true },
+    { header: "Category", align: "left", minWidth: 16, maxWidth: 22 },
+    { header: "Transaction Type", align: "center", minWidth: 17, maxWidth: 22 },
+    { header: "Account Name", align: "left", minWidth: 18, maxWidth: 26 },
+    { header: "Bank Name", align: "left", minWidth: 14, maxWidth: 22 },
+    { header: "Status", align: "center", minWidth: 13, maxWidth: 15 },
+    { header: "Amount", align: "right", minWidth: 15, maxWidth: 20 },
+    { header: "Credit (+)", align: "right", minWidth: 15, maxWidth: 20 },
+    { header: "Debit (-)", align: "right", minWidth: 15, maxWidth: 20 },
+    { header: "Running Balance", align: "right", minWidth: 17, maxWidth: 22 },
+    { header: "Savings Classification", align: "left", minWidth: 22, maxWidth: 36, wrap: true },
+    { header: "Notes", align: "left", minWidth: 18, maxWidth: 34, wrap: true },
   ];
-  const headerRow = ws.addRow(headers);
-  headerRow.height = 22;
-  headerRow.eachCell((cell, colNumber) => {
-    cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
-    cell.fill = headerFill;
-    cell.border = thinBorder;
-    cell.alignment = { vertical: "middle", horizontal: colNumber === 7 ? "right" : "left" };
+
+  const colCount = columns.length;
+  const lastColL = colLetter(colCount);
+
+  // ── Sheet 1: Transaction Register ──
+  const ws = wb.addWorksheet("Transaction Register", {
+    views: [{ state: "frozen", ySplit: HEADER_ROW, showGridLines: true }],
+    pageSetup: {
+      orientation: "landscape",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      paperSize: 9,
+    },
   });
 
-  bundle.register.forEach((r, idx) => {
-    const row = ws.addRow([
-      r.date,
-      r.description,
-      r.category,
-      r.transactionType,
-      r.accountName,
-      r.bankName,
-      r.amount,
-      r.currency,
-      r.savingsClassification,
-      r.notes,
-      r.id,
-    ]);
-    row.height = 19;
-    const isInc = r.transactionType === "Income" || r.transactionType === "Savings Contribution";
-    const isTransfer = r.transactionType === "Internal Transfer";
-    row.eachCell((cell, colNumber) => {
-      cell.border = thinBorder;
-      if (idx % 2 === 1) cell.fill = zebraFill;
-      cell.font = { size: 9.5, color: { argb: "FF0F172A" } };
-      cell.alignment = { vertical: "middle", horizontal: colNumber === 7 ? "right" : "left" };
-      if (colNumber === 7) {
-        cell.numFmt = "#,##0.00";
-        cell.font = {
-          bold: true,
-          size: 9.5,
-          color: { argb: isTransfer ? "FFD97706" : isInc ? "FF16A34A" : "FFDC2626" },
+  // Compute chronological running available balance across register rows
+  // (matches openingAvailableBalance -> closingAvailableBalance exactly).
+  const chronological = [...bundle.register].sort((a, b) => {
+    const d = a.date.localeCompare(b.date);
+    if (d !== 0) return d;
+    const c = (a.createdAt ?? "").localeCompare(b.createdAt ?? "");
+    if (c !== 0) return c;
+    return a.id.localeCompare(b.id);
+  });
+  const runningById = new Map<string, number>();
+  let running = bundle.overview.openingAvailableBalance;
+  for (const r of chronological) {
+    const isSavingsSourceIncome =
+      Boolean(r.isSavingsSourced) || r.savingsClassification === "Savings-Source Income";
+    if (r.transactionType === "Income" && !isSavingsSourceIncome) {
+      running = round2(running + r.amount);
+    } else if (r.transactionType === "Expense") {
+      running = round2(running - r.amount);
+    }
+    runningById.set(r.id, running);
+  }
+
+  const [monthName, yearStr] = bundle.meta.label.split(" ");
+  const registerScopeNote =
+    bundle.register.length !== bundle.overview.totalTransactions
+      ? `${bundle.overview.totalTransactions} income/expense transactions · ${bundle.register.length} total register entries (including savings & transfers)`
+      : `${bundle.overview.totalTransactions} monthly transactions`;
+
+  renderTitleBanner(
+    ws,
+    lastColL,
+    `FINORA — Monthly Transaction Register (${bundle.meta.label})`,
+    `Month: ${monthName || bundle.meta.label}   |   Year: ${yearStr || bundle.meta.month.slice(0, 4)}   |   Prepared for: ${bundle.meta.userName}   |   Currency: ${bundle.meta.currency}   |   Generated: ${generatedLabel}`,
+    `Scope: ${registerScopeNote}`
+  );
+
+  const spans = cardSpans(colCount);
+  renderSummaryCardRow(ws, 5, 6, spans, [
+    { label: "TOTAL TRANSACTIONS", value: bundle.overview.totalTransactions, numFmt: "#,##0", color: EXCEL_COLORS.textPrimary },
+    { label: "TOTAL INCOME", value: bundle.overview.income, numFmt: moneyFmt, color: EXCEL_COLORS.incomeText },
+    { label: "TOTAL EXPENSES", value: bundle.overview.expenses, numFmt: moneyFmt, color: EXCEL_COLORS.expenseText },
+    {
+      label: "NET BALANCE",
+      value: bundle.overview.netCashflow,
+      numFmt: signedMoneyFmt,
+      color: bundle.overview.netCashflow >= 0 ? EXCEL_COLORS.incomeText : EXCEL_COLORS.expenseText,
+    },
+  ]);
+
+  renderSummaryCardRow(ws, 7, 8, spans, [
+    { label: "COMPLETED TRANSACTIONS", value: bundle.overview.totalTransactions, numFmt: "#,##0", color: EXCEL_COLORS.incomeText },
+    { label: "PENDING TRANSACTIONS", value: 0, numFmt: "#,##0", color: EXCEL_COLORS.textSubtle },
+    {
+      label: "OPENING AVAILABLE BALANCE",
+      value: bundle.overview.openingAvailableBalance,
+      numFmt: moneyFmt,
+      color: EXCEL_COLORS.tealDark,
+    },
+    {
+      label: "CLOSING AVAILABLE BALANCE",
+      value: bundle.overview.closingAvailableBalance,
+      numFmt: moneyFmt,
+      color: bundle.overview.closingAvailableBalance < 0 ? EXCEL_COLORS.expenseText : EXCEL_COLORS.tealDark,
+    },
+  ]);
+
+  ws.getRow(9).height = 10;
+  styleTableHeaderRow(ws, HEADER_ROW, columns);
+
+  const observedWidths = columns.map((c) => c.header.length + 4);
+  const trackWidth = (colIdx: number, text: string) => {
+    const len = text.length + 3;
+    if (len > observedWidths[colIdx]) observedWidths[colIdx] = len;
+  };
+
+  const firstDataRow = HEADER_ROW + 1;
+  if (bundle.register.length === 0) {
+    ws.mergeCells(`A${firstDataRow}:${lastColL}${firstDataRow}`);
+    const emptyCell = ws.getCell(firstDataRow, 1);
+    emptyCell.value = `No register records recorded for ${bundle.meta.label}.`;
+    emptyCell.font = { name: EXCEL_FONT, size: 10, italic: true, color: { argb: EXCEL_COLORS.textSubtle } };
+    emptyCell.alignment = { vertical: "middle", horizontal: "center" };
+    emptyCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: EXCEL_COLORS.zebraBg } };
+    ws.getRow(firstDataRow).height = 28;
+    for (let c = 1; c <= colCount; c++) {
+      ws.getCell(firstDataRow, c).border = thinBoxBorder(EXCEL_COLORS.borderLight);
+    }
+  } else {
+    bundle.register.forEach((r, idx) => {
+      const rowNum = firstDataRow + idx;
+      const isIncome = r.transactionType === "Income";
+      const isExpense = r.transactionType === "Expense";
+      const isPositiveStyle = isIncome || r.transactionType === "Savings Contribution";
+      const isTransfer = r.transactionType === "Internal Transfer";
+      const isZebra = idx % 2 === 1;
+      const baseFill: ExcelJS.Fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: isZebra ? EXCEL_COLORS.zebraBg : EXCEL_COLORS.white },
+      };
+
+      const parsedDate = parseDateKey(r.date);
+      const dateVal = toExcelDayDate(parsedDate);
+      const timeVal = r.createdAt
+        ? toExcelTimeSerialDate(new Date(r.createdAt), tzOffsetMinutes)
+        : toExcelTimeSerialDate(parsedDate, 0);
+      const runBal = runningById.get(r.id) ?? bundle.overview.openingAvailableBalance;
+      const notesLabel = r.notes?.trim() || "";
+
+      const row = ws.getRow(rowNum);
+      row.values = [
+        idx + 1,
+        dateVal,
+        timeVal,
+        r.description,
+        r.category,
+        r.transactionType,
+        r.accountName,
+        r.bankName,
+        "Completed",
+        r.amount,
+        isIncome ? r.amount : null,
+        isExpense ? r.amount : null,
+        runBal,
+        r.savingsClassification,
+        notesLabel,
+      ];
+
+      trackWidth(0, String(idx + 1));
+      trackWidth(1, formatDate(parsedDate, dateFormat));
+      trackWidth(2, "12:00 PM");
+      trackWidth(3, r.description.slice(0, columns[3].maxWidth));
+      trackWidth(4, r.category);
+      trackWidth(5, r.transactionType);
+      trackWidth(6, r.accountName);
+      trackWidth(7, r.bankName);
+      trackWidth(8, "Completed");
+      const amtText = `${sym}${r.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+      trackWidth(9, amtText);
+      if (isIncome) trackWidth(10, amtText);
+      if (isExpense) trackWidth(11, amtText);
+      trackWidth(12, `${sym}${runBal.toLocaleString("en-US", { minimumFractionDigits: 2 })}`);
+      trackWidth(13, r.savingsClassification.slice(0, columns[13].maxWidth));
+      trackWidth(14, notesLabel.slice(0, columns[14].maxWidth));
+
+      for (let c = 1; c <= colCount; c++) {
+        const col = columns[c - 1];
+        const cell = row.getCell(c);
+        cell.border = thinBoxBorder(EXCEL_COLORS.borderLight);
+        cell.fill = baseFill;
+        cell.font = { name: EXCEL_FONT, size: 10, color: { argb: EXCEL_COLORS.textPrimary } };
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: col.align,
+          wrapText: Boolean(col.wrap),
         };
-      }
-    });
-  });
 
-  const colWidths = [13, 34, 18, 20, 22, 20, 14, 10, 34, 28, 26];
-  colWidths.forEach((w, i) => {
-    ws.getColumn(i + 1).width = w;
+        if (c === 1) {
+          cell.numFmt = "#,##0";
+          cell.font = { name: EXCEL_FONT, size: 9.5, color: { argb: EXCEL_COLORS.textSubtle } };
+        } else if (c === 2) {
+          cell.numFmt = excelDateFmt;
+        } else if (c === 3) {
+          cell.numFmt = r.createdAt ? "hh:mm AM/PM" : "—";
+          if (!r.createdAt) cell.value = "—";
+          cell.font = { name: EXCEL_FONT, size: 9.5, color: { argb: EXCEL_COLORS.textMuted } };
+        } else if (c === 6) {
+          cell.font = {
+            name: EXCEL_FONT,
+            size: 9.5,
+            bold: true,
+            color: {
+              argb: isTransfer
+                ? EXCEL_COLORS.transferText
+                : isPositiveStyle
+                  ? EXCEL_COLORS.incomeText
+                  : EXCEL_COLORS.expenseText,
+            },
+          };
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: {
+              argb: isTransfer
+                ? EXCEL_COLORS.transferBg
+                : isPositiveStyle
+                  ? EXCEL_COLORS.incomeBg
+                  : EXCEL_COLORS.expenseBg,
+            },
+          };
+        } else if (c === 9) {
+          cell.font = { name: EXCEL_FONT, size: 9.5, bold: true, color: { argb: EXCEL_COLORS.incomeText } };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: EXCEL_COLORS.incomeBg } };
+        } else if (c === 10) {
+          cell.numFmt = moneyFmt;
+          cell.font = {
+            name: EXCEL_FONT,
+            size: 10,
+            bold: true,
+            color: {
+              argb: isTransfer
+                ? EXCEL_COLORS.transferText
+                : isPositiveStyle
+                  ? EXCEL_COLORS.incomeText
+                  : EXCEL_COLORS.expenseText,
+            },
+          };
+        } else if (c === 11 && isIncome) {
+          cell.numFmt = moneyFmt;
+          cell.font = { name: EXCEL_FONT, size: 10, bold: true, color: { argb: EXCEL_COLORS.incomeText } };
+        } else if (c === 12 && isExpense) {
+          cell.numFmt = moneyFmt;
+          cell.font = { name: EXCEL_FONT, size: 10, bold: true, color: { argb: EXCEL_COLORS.expenseText } };
+        } else if (c === 13) {
+          cell.numFmt = moneyFmt;
+          cell.font = {
+            name: EXCEL_FONT,
+            size: 10,
+            bold: true,
+            color: { argb: runBal < 0 ? EXCEL_COLORS.expenseText : EXCEL_COLORS.textPrimary },
+          };
+        }
+      }
+
+      const descW = Math.max(columns[3].minWidth, Math.min(columns[3].maxWidth, observedWidths[3]));
+      const classW = Math.max(columns[13].minWidth, Math.min(columns[13].maxWidth, observedWidths[13]));
+      const notesW = Math.max(columns[14].minWidth, Math.min(columns[14].maxWidth, observedWidths[14]));
+      const lines = Math.max(
+        estimateWrappedLines(r.description, descW),
+        estimateWrappedLines(r.savingsClassification, classW),
+        estimateWrappedLines(notesLabel, notesW)
+      );
+      row.height = Math.max(22, lines * 15 + 7);
+    });
+
+    const lastDataRow = firstDataRow + bundle.register.length - 1;
+    const totalsRowNum = lastDataRow + 1;
+    const totalsRow = ws.getRow(totalsRowNum);
+    const creditL = colLetter(11);
+    const debitL = colLetter(12);
+
+    totalsRow.getCell(2).value = "TOTAL";
+    totalsRow.getCell(4).value = `${bundle.register.length} register record${bundle.register.length === 1 ? "" : "s"}`;
+    totalsRow.getCell(9).value = "Totals:";
+    totalsRow.getCell(11).value = { formula: `SUM(${creditL}${firstDataRow}:${creditL}${lastDataRow})`, result: bundle.overview.income };
+    totalsRow.getCell(12).value = { formula: `SUM(${debitL}${firstDataRow}:${debitL}${lastDataRow})`, result: bundle.overview.expenses };
+    totalsRow.getCell(13).value = bundle.overview.closingAvailableBalance;
+
+    trackWidth(10, `${sym}${bundle.overview.income.toLocaleString("en-US", { minimumFractionDigits: 2 })}`);
+    trackWidth(11, `${sym}${bundle.overview.expenses.toLocaleString("en-US", { minimumFractionDigits: 2 })}`);
+    trackWidth(12, `${sym}${bundle.overview.closingAvailableBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })}`);
+
+    applyTotalsRowBaseStyle(ws, totalsRowNum, columns);
+    totalsRow.getCell(11).numFmt = moneyFmt;
+    totalsRow.getCell(11).font = { name: EXCEL_FONT, size: 10, bold: true, color: { argb: EXCEL_COLORS.incomeText } };
+    totalsRow.getCell(12).numFmt = moneyFmt;
+    totalsRow.getCell(12).font = { name: EXCEL_FONT, size: 10, bold: true, color: { argb: EXCEL_COLORS.expenseText } };
+    totalsRow.getCell(13).numFmt = moneyFmt;
+    totalsRow.getCell(13).font = {
+      name: EXCEL_FONT,
+      size: 10,
+      bold: true,
+      color: { argb: bundle.overview.closingAvailableBalance < 0 ? EXCEL_COLORS.expenseText : EXCEL_COLORS.tealDark },
+    };
+  }
+
+  ws.autoFilter = {
+    from: { row: HEADER_ROW, column: 1 },
+    to: { row: HEADER_ROW, column: colCount },
+  };
+
+  columns.forEach((col, i) => {
+    ws.getColumn(i + 1).width = Math.max(col.minWidth, Math.min(col.maxWidth, observedWidths[i]));
   });
 
   // ── Sheet 2: Summary & Breakdowns ──
-  const ws2 = wb.addWorksheet("Summary & Breakdowns");
+  const ws2 = wb.addWorksheet("Summary & Breakdowns", {
+    views: [{ showGridLines: true }],
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 },
+  });
   ws2.mergeCells("A1:D1");
   const sTitle = ws2.getCell("A1");
   sTitle.value = `FINORA — Monthly Summary (${bundle.meta.label})`;
-  sTitle.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
-  sTitle.fill = headerFill;
+  sTitle.font = { name: EXCEL_FONT, bold: true, size: 14, color: { argb: EXCEL_COLORS.white } };
+  sTitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: EXCEL_COLORS.navy } };
   sTitle.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
-  ws2.getRow(1).height = 26;
+  ws2.getRow(1).height = 28;
+
+  ws2.mergeCells("A2:D2");
+  const sMeta = ws2.getCell("A2");
+  sMeta.value = `Prepared for: ${bundle.meta.userName}   |   Currency: ${bundle.meta.currency}   |   Generated: ${generatedLabel}`;
+  sMeta.font = { name: EXCEL_FONT, bold: true, size: 9.5, color: { argb: EXCEL_COLORS.white } };
+  sMeta.fill = { type: "pattern", pattern: "solid", fgColor: { argb: EXCEL_COLORS.teal } };
+  sMeta.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws2.getRow(2).height = 20;
 
   const addBorderedTable = (sectionName: string, cols: string[], rows: (string | number)[][], amountCols: number[] = []) => {
     ws2.addRow([]);
     const secRow = ws2.addRow([sectionName]);
-    secRow.getCell(1).font = { bold: true, size: 11, color: { argb: "FF0F172A" } };
+    secRow.height = 22;
+    secRow.getCell(1).font = { name: EXCEL_FONT, bold: true, size: 11, color: { argb: EXCEL_COLORS.textPrimary } };
     const hRow = ws2.addRow(cols);
-    hRow.height = 21;
+    hRow.height = 24;
     hRow.eachCell((cell, cIdx) => {
-      cell.font = { bold: true, size: 9.5, color: { argb: "FFFFFFFF" } };
-      cell.fill = headerFill;
-      cell.border = thinBorder;
+      cell.font = { name: EXCEL_FONT, bold: true, size: 10, color: { argb: EXCEL_COLORS.white } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: EXCEL_COLORS.headerDark } };
+      cell.border = thinBoxBorder(EXCEL_COLORS.headerDark);
       cell.alignment = { vertical: "middle", horizontal: amountCols.includes(cIdx) ? "right" : "left" };
     });
     rows.forEach((r, idx) => {
       const dr = ws2.addRow(r);
-      dr.height = 19;
+      dr.height = 21;
       dr.eachCell((cell, cIdx) => {
-        cell.border = thinBorder;
-        if (idx % 2 === 1) cell.fill = zebraFill;
-        cell.font = { size: 9.5, color: { argb: "FF0F172A" } };
+        cell.border = thinBoxBorder(EXCEL_COLORS.borderLight);
+        if (idx % 2 === 1) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: EXCEL_COLORS.zebraBg } };
+        cell.font = { name: EXCEL_FONT, size: 10, color: { argb: EXCEL_COLORS.textPrimary } };
         cell.alignment = { vertical: "middle", horizontal: amountCols.includes(cIdx) ? "right" : "left" };
         if (amountCols.includes(cIdx) && typeof cell.value === "number") {
-          cell.numFmt = "#,##0.00";
+          cell.numFmt = cIdx === 2 && cols[1] === "Transactions" ? "#,##0" : moneyFmt;
         }
       });
     });
@@ -338,55 +598,21 @@ export async function generateMonthlyExcel(bundle: MonthlyExportBundle): Promise
     );
   }
 
-  [32, 22, 22, 36].forEach((w, i) => {
+  [34, 22, 24, 38].forEach((w, i) => {
     ws2.getColumn(i + 1).width = w;
   });
 
   const buffer = await wb.xlsx.writeBuffer();
+  return buffer as ArrayBuffer;
+}
+
+/** Complete formatted Excel (.xlsx) export for the selected month. */
+export async function generateMonthlyExcel(bundle: MonthlyExportBundle): Promise<number> {
+  const buffer = await buildMonthlyExcelBuffer(bundle);
   const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
   triggerDownload(blob, `FINORA_Monthly_Transactions_${fileSlug(bundle.meta.label)}.xlsx`);
-  return bundle.register.length;
-}
-
-/** Complete 11-column CSV export for the selected month. */
-export function generateMonthlyCsv(bundle: MonthlyExportBundle): number {
-  const header = [
-    "Date",
-    "Description",
-    "Category",
-    "Transaction Type",
-    "Account Name",
-    "Bank Name",
-    "Amount",
-    "Currency",
-    "Savings Classification",
-    "Notes",
-    "Record ID",
-  ];
-  const lines = [header.map(csvEscape).join(",")];
-  for (const r of bundle.register) {
-    lines.push(
-      [
-        r.date,
-        r.description,
-        r.category,
-        r.transactionType,
-        r.accountName,
-        r.bankName,
-        r.amount.toFixed(2),
-        r.currency,
-        r.savingsClassification,
-        r.notes,
-        r.id,
-      ]
-        .map(csvEscape)
-        .join(",")
-    );
-  }
-  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  triggerDownload(blob, `FINORA_Monthly_Transactions_${fileSlug(bundle.meta.label)}.csv`);
   return bundle.register.length;
 }
 

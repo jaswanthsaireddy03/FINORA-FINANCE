@@ -904,31 +904,33 @@ function StatTile({ label, value, valueClass, children }: {
 function MonthlySummarySection() {
   const fin = useFin();
   const [month, setMonth] = useState<string>(() => localMonthKey());
-  const [csvBusy, setCsvBusy] = useState(false);
+  const [excelBusy, setExcelBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const { data: ms, isLoading } = useMonthlySummary(month);
   const money = fin.money;
   const monthLabelLong = ms?.label ?? formatMonth(month, true);
 
-  const downloadCsv = async () => {
-    if (csvBusy || pdfBusy) return;
+  const downloadExcel = async () => {
+    if (excelBusy || pdfBusy) return;
     try {
-      setCsvBusy(true);
-      const bundle = await api<MonthlyExportBundle>(`/api/monthly-summary/export?month=${month}`);
+      setExcelBusy(true);
+      const tzOffset = new Date().getTimezoneOffset();
+      const bundle = await api<MonthlyExportBundle>(`/api/monthly-summary/export?month=${month}&tzOffset=${tzOffset}`);
       const count = await generateMonthlyExcel(bundle);
-      toast.success(`Excel table exported for ${bundle.meta.label} (${count} record${count === 1 ? "" : "s"}).`);
+      toast.success(`Excel report exported for ${bundle.meta.label} (${count} record${count === 1 ? "" : "s"}).`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not generate the CSV. Please try again.");
+      toast.error(err instanceof Error ? err.message : "Could not generate the Excel export. Please try again.");
     } finally {
-      setCsvBusy(false);
+      setExcelBusy(false);
     }
   };
 
   const downloadPdf = async () => {
-    if (csvBusy || pdfBusy) return;
+    if (excelBusy || pdfBusy) return;
     try {
       setPdfBusy(true);
-      const bundle = await api<MonthlyExportBundle>(`/api/monthly-summary/export?month=${month}`);
+      const tzOffset = new Date().getTimezoneOffset();
+      const bundle = await api<MonthlyExportBundle>(`/api/monthly-summary/export?month=${month}&tzOffset=${tzOffset}`);
       const pages = await generateMonthlyPdf(bundle, fin.money);
       toast.success(`PDF exported for ${bundle.meta.label} (${pages} pages, ${bundle.overview.totalRegisterRecords} records).`);
     } catch (err) {
@@ -944,7 +946,7 @@ function MonthlySummarySection() {
     <SectionCard
       icon={CalendarDays}
       title="Monthly Summary"
-      description="Any month, compared with the previous one — export as CSV or PDF"
+      description="Any month, compared with the previous one — export as Excel or PDF"
     >
       {isLoading ? (
         <div className="space-y-4">
@@ -993,11 +995,11 @@ function MonthlySummarySection() {
               </Button>
             </div>
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
-              <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => void downloadCsv()} disabled={csvBusy || pdfBusy}>
-                {csvBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Download size={14} className="mr-1.5" />}
+              <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => void downloadExcel()} disabled={excelBusy || pdfBusy}>
+                {excelBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Download size={14} className="mr-1.5" />}
                 Download Excel
               </Button>
-              <Button size="sm" className="w-full sm:w-auto" onClick={() => void downloadPdf()} disabled={csvBusy || pdfBusy}>
+              <Button size="sm" className="w-full sm:w-auto" onClick={() => void downloadPdf()} disabled={excelBusy || pdfBusy}>
                 {pdfBusy ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <FileText size={14} className="mr-1.5" />}
                 Download PDF
               </Button>

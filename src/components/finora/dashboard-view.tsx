@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useSummary, useTransactions, useUpdateSettings } from "@/lib/hooks";
 import { useFinoraStore } from "@/lib/store";
 import { clamp, daysInMonth, formatMonth, localMonthKey, localTodayKey, pad } from "@/lib/format";
-import { downloadFile } from "@/lib/api";
+import { downloadBlobExport } from "@/lib/api";
 import { DeltaBadge, EmptyState, SectionCard, StatCard, useFin } from "@/components/finora/shared";
 import { TransactionsTable } from "@/components/finora/transactions-table";
 import { GoalsSection } from "@/components/finora/goals-section";
@@ -29,7 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import type { Transaction, TxType } from "@/lib/types";
 import {
-  ArrowUpRight, CalendarRange, Check, PiggyBank, Pencil, Plus, Receipt, Sun, Target, TrendingDown, TrendingUp,
+  ArrowUpRight, CalendarRange, Check, Loader2, PiggyBank, Pencil, Plus, Receipt, Sun, Target, TrendingDown, TrendingUp,
   TriangleAlert, Upload, Download, Wallet, X,
 } from "lucide-react";
 
@@ -336,6 +336,7 @@ function RecentTransactions({ month }: { month: string }) {
   const [type, setType] = useState<TxType | "ALL">("ALL");
   const [viewTx, setViewTx] = useState<Transaction | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const setView = useFinoraStore((s) => s.setView);
   const fin = useFin();
 
@@ -363,15 +364,29 @@ function RecentTransactions({ month }: { month: string }) {
             size="sm"
             variant="outline"
             className="max-sm:w-full sm:border-transparent sm:bg-transparent sm:shadow-none sm:hover:bg-accent"
-            onClick={() => {
-              const params = new URLSearchParams();
-              if (type !== "ALL") params.set("type", type.toLowerCase());
-              if (search) params.set("search", search);
-              downloadFile(`/api/export?${params.toString()}`, "finora-transactions.csv");
-              toast.success("CSV export downloaded.");
+            disabled={exporting}
+            aria-label="Export recent transactions as Excel"
+            onClick={async () => {
+              if (exporting) return;
+              setExporting(true);
+              try {
+                const params = new URLSearchParams();
+                params.set("scope", "recent");
+                params.set("month", month);
+                if (type !== "ALL") params.set("type", type.toLowerCase());
+                if (search.trim()) params.set("search", search.trim());
+                params.set("tzOffset", String(new Date().getTimezoneOffset()));
+                await downloadBlobExport(`/api/export?${params.toString()}`, `finora-recent-transactions-${month.replace(/-/g, "")}.xlsx`);
+                toast.success("Excel export downloaded.");
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "Could not generate the Excel export.");
+              } finally {
+                setExporting(false);
+              }
             }}
           >
-            <Download size={14} className="mr-1.5" /> Export
+            {exporting ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Download size={14} className="mr-1.5" />}
+            {exporting ? "Exporting…" : "Export"}
           </Button>
           <Button size="sm" variant="outline" className="max-sm:w-full" onClick={() => setView("transactions")}>
             View All

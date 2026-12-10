@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   const to = sp.get("to");
   const limit = Math.min(Number(sp.get("limit") ?? 100), 200);
 
-  const where: { userId: string; OR?: { fromAccountId: string }[] | { toAccountId: string }[]; date?: { gte?: Date; lte?: Date } } = { userId: auth.user.id };
+  const where: Prisma.AccountTransferWhereInput = { userId: auth.user.id };
   if (accountId) {
     // Scoped by user first; account scoping narrows within the user's own data.
     where.OR = [{ fromAccountId: accountId }, { toAccountId: accountId }];
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
   }
 
   const transfers = await db.accountTransfer.findMany({
-    where: where as never,
+    where,
     include: { from: true, to: true },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     take: limit,

@@ -134,6 +134,7 @@ model Recurring {
   description String
   notes       String?
   categoryId  String
+  accountId   String?   // optional bank account this recurring income/expense flows through
   frequency   String // "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY"
   startDate   DateTime
   nextRunDate DateTime
@@ -145,9 +146,11 @@ model Recurring {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
   category     Category      @relation(fields: [categoryId], references: [id])
+  account      BankAccount?  @relation(fields: [accountId], references: [id])
 
   @@index([userId, isActive])
   @@index([userId, isActive, nextRunDate])
+  @@index([userId, accountId])
 }
 
 model Goal {
@@ -235,6 +238,7 @@ model BankAccount {
   transfersTo   AccountTransfer[]    @relation("TransferToAccount")
   goals         Goal[]
   bills         RecurringBill[]
+  recurrings    Recurring[]
 
   @@index([userId, status])
   @@index([userId, type])

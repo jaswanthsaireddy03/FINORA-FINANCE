@@ -108,3 +108,32 @@ export function downloadFile(url: string, filename: string): void {
   a.click();
   a.remove();
 }
+
+export async function downloadBlobExport(url: string, fallbackFilename: string): Promise<string> {
+  const res = await fetch(url, { credentials: "same-origin" });
+  if (!res.ok) {
+    let message = `Export failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data && typeof data === "object" && "error" in data && data.error) {
+        message = String(data.error);
+      }
+    } catch {
+      /* non-json */
+    }
+    throw new ApiError(message, res.status);
+  }
+  const blob = await res.blob();
+  const cd = res.headers.get("content-disposition") ?? "";
+  const match = cd.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  return filename;
+}

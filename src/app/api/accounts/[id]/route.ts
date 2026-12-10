@@ -202,7 +202,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const account = await db.bankAccount.findFirst({ where: { id, userId: auth.user.id } });
   if (!account) return NextResponse.json({ error: "Account not found." }, { status: 404 });
 
-  const [txCount, svCount, svCounterCount, trFromCount, trToCount, billCount, goalCount] = await Promise.all([
+  const [txCount, svCount, svCounterCount, trFromCount, trToCount, billCount, goalCount, recurringCount] = await Promise.all([
     db.transaction.count({ where: { accountId: id } }),
     db.savingsTransaction.count({ where: { accountId: id } }),
     db.savingsTransaction.count({ where: { counterAccountId: id } }),
@@ -210,14 +210,15 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     db.accountTransfer.count({ where: { toAccountId: id } }),
     db.recurringBill.count({ where: { accountId: id } }),
     db.goal.count({ where: { accountId: id } }),
+    db.recurring.count({ where: { accountId: id } }),
   ]);
   const referenced =
-    txCount + svCount + svCounterCount + trFromCount + trToCount + billCount + goalCount;
+    txCount + svCount + svCounterCount + trFromCount + trToCount + billCount + goalCount + recurringCount;
 
   if (referenced > 0) {
     return NextResponse.json(
       {
-        error: `This account has ${referenced} linked record${referenced === 1 ? "" : "s"} (transactions, savings entries, transfers, bills or goals). Deleting it would destroy financial history — deactivate it instead.`,
+        error: `This account has ${referenced} linked record${referenced === 1 ? "" : "s"} (transactions, recurring transactions, savings entries, transfers, bills or goals). Deleting it would destroy financial history — deactivate it instead.`,
         referenced,
         suggestion: "DEACTIVATE",
       },

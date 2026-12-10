@@ -45,6 +45,25 @@ function DrawerOverlay({
   )
 }
 
+let openDrawerCount = 0
+
+function DrawerNativeBridge() {
+  React.useEffect(() => {
+    const bridge = (window as Window & { FinoraNative?: { setModalOpen?: (open: boolean) => void } }).FinoraNative
+    if (openDrawerCount === 0) {
+      bridge?.setModalOpen?.(true)
+    }
+    openDrawerCount += 1
+    return () => {
+      openDrawerCount = Math.max(0, openDrawerCount - 1)
+      if (openDrawerCount === 0) {
+        bridge?.setModalOpen?.(false)
+      }
+    }
+  }, [])
+  return null
+}
+
 function DrawerContent({
   className,
   children,
@@ -52,6 +71,7 @@ function DrawerContent({
 }: React.ComponentProps<typeof DrawerPrimitive.Content>) {
   return (
     <DrawerPortal data-slot="drawer-portal">
+      <DrawerNativeBridge />
       <DrawerOverlay />
       <DrawerPrimitive.Content
         data-slot="drawer-content"

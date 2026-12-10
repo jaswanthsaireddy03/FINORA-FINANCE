@@ -29,6 +29,8 @@ export async function GET(req: NextRequest) {
   if (!MONTH_RE.test(month)) {
     return NextResponse.json({ error: "Invalid month parameter." }, { status: 400 });
   }
+  const tzParam = Number(req.nextUrl.searchParams.get("tzOffset") ?? "0");
+  const tzOffsetMinutes = Number.isFinite(tzParam) ? tzParam : 0;
 
   const { from, to } = monthRange(month);
   const beforeMonthCutoff = new Date(from.getTime() - 1);
@@ -257,6 +259,7 @@ export async function GET(req: NextRequest) {
       return {
         id: t.id,
         date: dateKey(t.date),
+        createdAt: t.createdAt.toISOString(),
         description: t.description,
         category: t.category.name,
         transactionType: t.type === "INCOME" ? "Income" : "Expense",
@@ -264,6 +267,7 @@ export async function GET(req: NextRequest) {
         bankName: t.account?.bankName ?? "—",
         amount: round2(t.amount),
         currency: settings.currency,
+        isSavingsSourced: isSav && t.type === "INCOME",
         savingsClassification: isSav
           ? t.type === "INCOME"
             ? "Savings-Source Income"
@@ -277,6 +281,7 @@ export async function GET(req: NextRequest) {
       return {
         id: s.id,
         date: dateKey(s.date),
+        createdAt: s.createdAt.toISOString(),
         description: s.description,
         category: "Savings",
         transactionType: s.type === "DEPOSIT" ? "Savings Contribution" : "Savings Withdrawal",
@@ -284,6 +289,7 @@ export async function GET(req: NextRequest) {
         bankName: acct?.bankName ?? "—",
         amount: round2(s.amount),
         currency: settings.currency,
+        isSavingsSourced: false,
         savingsClassification: s.type === "DEPOSIT" ? "Savings Inflow" : "Savings Outflow",
         notes: s.notes ?? "",
       };
@@ -296,6 +302,7 @@ export async function GET(req: NextRequest) {
       return {
         id: tr.id,
         date: dateKey(tr.date),
+        createdAt: tr.createdAt.toISOString(),
         description: tr.description || `Transfer: ${fromName} → ${toName}`,
         category: "Transfer",
         transactionType: "Internal Transfer",
@@ -303,6 +310,7 @@ export async function GET(req: NextRequest) {
         bankName: toAcct?.bankName ?? fromAcct?.bankName ?? "—",
         amount: round2(tr.amount),
         currency: settings.currency,
+        isSavingsSourced: false,
         savingsClassification:
           savingsIds.has(tr.toAccountId) && !savingsIds.has(tr.fromAccountId)
             ? "Internal Transfer to Savings (Excluded from Income/Expense)"
@@ -312,7 +320,7 @@ export async function GET(req: NextRequest) {
         notes: tr.notes ?? "",
       };
     }),
-  ].sort((a, b) => b.date.localeCompare(a.date));
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 
   // 6-month trend & daily spending series for Page 7 charts
   const trendMap = new Map<string, { income: number; expenses: number }>();
@@ -389,6 +397,8 @@ export async function GET(req: NextRequest) {
       generatedAt: new Date().toISOString(),
       userName: auth.user.name,
       currency: settings.currency,
+      dateFormat: settings.dateFormat,
+      tzOffsetMinutes,
     },
     overview: {
       openingAvailableBalance,

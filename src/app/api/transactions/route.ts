@@ -30,12 +30,15 @@ export async function GET(req: NextRequest) {
   if (!userId) return unauthorizedResponse();
 
   const sp = req.nextUrl.searchParams;
+  const rawFrom = sp.get("from")?.trim() || undefined;
+  const rawTo = sp.get("to")?.trim() || undefined;
+  const fromDate = rawFrom && DATE_RE.test(rawFrom) ? new Date(`${rawFrom}T00:00:00.000Z`) : undefined;
+  const toDate = rawTo && DATE_RE.test(rawTo) ? new Date(`${rawTo}T23:59:59.999Z`) : undefined;
+
   const filters = {
     search: sp.get("search") || undefined,
     type: sp.get("type") || undefined,
     categoryId: sp.get("categoryId") || undefined,
-    from: sp.get("from") || undefined,
-    to: sp.get("to") || undefined,
     minAmount: sp.get("minAmount") ? Number(sp.get("minAmount")) : undefined,
     maxAmount: sp.get("maxAmount") ? Number(sp.get("maxAmount")) : undefined,
   };
@@ -46,8 +49,8 @@ export async function GET(req: NextRequest) {
 
   const where = buildTxWhere(userId, {
     ...filters,
-    from: filters.from ? new Date(`${filters.from}T00:00:00.000Z`) : undefined,
-    to: filters.to ? new Date(`${filters.to}T23:59:59.999Z`) : undefined,
+    from: fromDate && !Number.isNaN(fromDate.getTime()) ? fromDate : undefined,
+    to: toDate && !Number.isNaN(toDate.getTime()) ? toDate : undefined,
   });
 
   const [exists, total, rows, grouped] = await Promise.all([
@@ -107,7 +110,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Optional bank-account link: must belong to the user and be active.
-    let account = null;
+    let account: Awaited<ReturnType<typeof db.bankAccount.findFirst>> = null;
     if (accountId) {
       account = await db.bankAccount.findFirst({ where: { id: accountId, userId: auth.user.id } });
       if (!account) return NextResponse.json({ error: "Account not found." }, { status: 404 });

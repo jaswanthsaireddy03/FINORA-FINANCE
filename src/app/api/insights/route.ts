@@ -95,6 +95,11 @@ export async function GET() {
     .map((a) => ({ a, balance: balances.get(a.id)?.balance ?? 0 }))
     .sort((x, y) => y.balance - x.balance);
   if (sortedAccounts.length > 0 && sortedAccounts[0].balance > 0) {
+    const totalPositive = Math.max(
+      1,
+      sortedAccounts.reduce((s, x) => s + Math.max(0, x.balance), 0)
+    );
+    const sharePct = Math.min(100, Math.round(safeDiv(sortedAccounts[0].balance, totalPositive) * 100));
     insights.push({
       id: "top-account",
       icon: "Landmark",
@@ -102,7 +107,7 @@ export async function GET() {
       title: `Highest balance: ${sortedAccounts[0].a.name}`,
       text: `${cur} ${sortedAccounts[0].balance.toLocaleString("en-IN", { maximumFractionDigits: 0 })}${
         sortedAccounts[0].a.bankName ? ` at ${sortedAccounts[0].a.bankName}` : ""
-      } — ${Math.round(safeDiv(sortedAccounts[0].balance, Math.max(1, Math.abs(sortedAccounts.reduce((s, x) => s + x.balance, 0))) * 100))}% of your tracked money.`,
+      } — ${sharePct}% of your tracked money.`,
     });
   }
 

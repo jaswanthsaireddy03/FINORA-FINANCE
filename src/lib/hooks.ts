@@ -38,13 +38,15 @@ export const qk = {
 
 // ---------- query param helpers ----------
 
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 function filtersToParams(f: TxFilters): string {
   const p = new URLSearchParams();
   if (f.search) p.set("search", f.search);
   if (f.type && f.type !== "ALL") p.set("type", f.type);
   if (f.categoryId) p.set("categoryId", f.categoryId);
-  if (f.from) p.set("from", f.from);
-  if (f.to) p.set("to", f.to);
+  if (f.from && DATE_KEY_RE.test(f.from)) p.set("from", f.from);
+  if (f.to && DATE_KEY_RE.test(f.to)) p.set("to", f.to);
   if (f.minAmount != null && !Number.isNaN(f.minAmount)) p.set("minAmount", String(f.minAmount));
   if (f.maxAmount != null && !Number.isNaN(f.maxAmount)) p.set("maxAmount", String(f.maxAmount));
   p.set("sortBy", f.sortBy ?? "date");
@@ -312,6 +314,7 @@ export interface SaveRecurringInput {
   description: string;
   notes?: string | null;
   categoryId: string;
+  accountId?: string | null;
   frequency: Frequency;
   startDate: string;
   isActive?: boolean;

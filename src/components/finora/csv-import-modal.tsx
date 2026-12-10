@@ -3,7 +3,7 @@
 // CSV import wizard (3 steps): upload + client-side parse/validation →
 // server duplicate-aware preview → confirm import. All wizard state resets
 // when the dialog closes.
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useImportConfirm, useImportPreview, type CsvRow, type ImportPreviewRow } from "@/lib/hooks";
 import { newClientToken, downloadFile } from "@/lib/api";
@@ -215,10 +215,10 @@ export function CsvImportModal({ open, onOpenChange }: { open: boolean; onOpenCh
     setDragActive(false);
   };
 
-  // Reset all wizard state whenever the dialog closes.
-  useEffect(() => {
-    if (!open) resetWizard();
-  }, [open]);
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) resetWizard();
+    onOpenChange(nextOpen);
+  };
 
   const handleFile = async (file: File) => {
     resetWizard();
@@ -295,7 +295,7 @@ export function CsvImportModal({ open, onOpenChange }: { open: boolean; onOpenCh
   const openFilePicker = () => fileInputRef.current?.click();
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto max-md:max-h-[94dvh]">
         <DialogHeader>
           <DialogTitle>Import Transactions</DialogTitle>

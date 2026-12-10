@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { useCategories, useSaveRecurring } from "@/lib/hooks";
+import { useAccounts, useCategories, useSaveRecurring } from "@/lib/hooks";
 import { dateKey, localTodayKey, getCurrencySymbol } from "@/lib/format";
 import type { Recurring, TxType, Frequency } from "@/lib/types";
 import { FREQUENCY_LABELS } from "@/lib/constants";
@@ -18,13 +18,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { ArrowDownLeft, ArrowUpRight, CalendarDays, Check, Loader2, Pencil, Plus, Repeat } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, Check, Loader2, Pencil, Plus, Repeat, Wallet } from "lucide-react";
 
 const schema = z.object({
   type: z.enum(["EXPENSE", "INCOME"]),
   amount: z.string().refine((v) => Number(v) > 0, "Amount must be greater than zero").refine((v) => Number(v) <= 999_999_999, "Amount is too large"),
   description: z.string().trim().min(1, "Description is required").max(120),
   categoryId: z.string().min(1, "Select a category"),
+  accountId: z.string(), // "" = unassigned (no tracked account)
   frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
   startDate: z.string().min(1, "Select a start date"),
   notes: z.string().max(500).optional(),
@@ -57,12 +58,18 @@ export function RecurringModal({ open, onOpenChange, editRecurring }: { open: bo
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { type: "EXPENSE", amount: "", description: "", categoryId: "", frequency: "MONTHLY", startDate: localTodayKey(), notes: "" },
+    defaultValues: { type: "EXPENSE", amount: "", description: "", categoryId: "", accountId: "", frequency: "MONTHLY", startDate: localTodayKey(), notes: "" },
   });
 
   const type = form.watch("type");
   const categoryId = form.watch("categoryId");
+  const accountId = form.watch("accountId");
   const { data: categories, isLoading: catsLoading } = useCategories(type);
+  const { data: accountsData, isLoading: accountsLoading } = useAccounts();
+  const accounts = useMemo(
+    () => (accountsData?.accounts ?? []).filter((a) => a.status === "ACTIVE" || a.id === editRecurring?.accountId),
+    [accountsData, editRecurring?.accountId]
+  );
 
   // Keep the focused field visible above the mobile keyboard: the modal body is
   // the only scroll container, so a short delayed scrollIntoView keeps the
@@ -80,6 +87,7 @@ export function RecurringModal({ open, onOpenChange, editRecurring }: { open: bo
         amount: editRecurring ? String(editRecurring.amount) : "",
         description: editRecurring?.description ?? "",
         categoryId: editRecurring?.categoryId ?? "",
+        accountId: editRecurring?.accountId ?? "",
         frequency: (editRecurring?.frequency ?? "MONTHLY") as Frequency,
         startDate: editRecurring ? dateKey(editRecurring.startDate) : localTodayKey(),
         notes: editRecurring?.notes ?? "",
@@ -124,6 +132,7 @@ export function RecurringModal({ open, onOpenChange, editRecurring }: { open: bo
         amount: Number(values.amount),
         description: values.description,
         categoryId: values.categoryId,
+        accountId: values.accountId || null,
         frequency: values.frequency,
         startDate: values.startDate,
         notes: values.notes || null,
@@ -257,6 +266,47 @@ export function RecurringModal({ open, onOpenChange, editRecurring }: { open: bo
                   onFocus={keepVisible}
                 />
                 {err("description")}
+              </div>
+
+              {/* Account (optional bank account where recurring posts) */}
+              <div>
+                <Label htmlFor="rec-account">
+                  Account <span className="text-muted-foreground font-normal">(optional)</span>
+                </Label>
+                {accountsLoading ? (
+                  <Skeleton className="mt-1.5 h-11 w-full" />
+                ) : accounts.length === 0 ? (
+                  <p className="mt-1.5 rounded-lg border border-dashed border-border/70 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                    No tracked accounts yet — recurring transactions stay unassigned. Create accounts in Savings → Accounts.
+                  </p>
+                ) : (
+                  <>
+                    <Select value={accountId || "none"} onValueChange={(v) => form.setValue("accountId", v === "none" ? "" : v)}>
+                      <SelectTrigger id="rec-account" className="mt-1.5 h-11 w-full">
+                        <SelectValue placeholder="No tracked account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No tracked account</SelectItem>
+                        {accounts.map((a) => (
+                          <SelectItem key={a.id} value={a.id} disabled={a.status !== "ACTIVE"}>
+                            <span className="flex items-center gap-2">
+                              <Wallet size={12} className={a.isSavings ? "text-savings" : "text-muted-foreground"} />
+                              <span className="truncate">
+                                {a.name}{a.status !== "ACTIVE" ? " (inactive)" : ""}
+                              </span>
+                              <span className="ml-auto text-muted-foreground finora-numeric">{fin.money(a.balance, { compact: true })}</span>
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="mt-1.5 text-[0.68rem] leading-snug text-muted-foreground">
+                      {type === "INCOME"
+                        ? "Account where each recurring income will be deposited."
+                        : "Account from which each recurring expense will be deducted."}
+                    </p>
+                  </>
+                )}
               </div>
 
               {/* Category — compact grid in its own hard-clamped scroll box */}

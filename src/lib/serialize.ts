@@ -140,6 +140,7 @@ export function buildTxWhere(
     search?: string | null;
     type?: string | null;
     categoryId?: string | null;
+    accountId?: string | null;
     from?: Date | null;
     to?: Date | null;
     minAmount?: number | null;
@@ -149,6 +150,7 @@ export function buildTxWhere(
   const where: Prisma.TransactionWhereInput = { userId };
   if (f.type === "INCOME" || f.type === "EXPENSE") where.type = f.type;
   if (f.categoryId) where.categoryId = f.categoryId;
+  if (f.accountId) where.accountId = f.accountId;
   if (f.search) where.description = { contains: f.search };
   if (f.from || f.to) {
     where.date = {};

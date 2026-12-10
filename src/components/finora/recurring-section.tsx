@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { CalendarClock, ChevronLeft, ChevronRight, Pause, Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Landmark, Pause, Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
 
 const PAGE_SIZE = 4;
 
@@ -45,6 +45,7 @@ export function RecurringSection() {
         description: r.description,
         notes: r.notes,
         categoryId: r.categoryId,
+        accountId: r.accountId,
         frequency: r.frequency,
         startDate: dateKey(r.startDate),
         isActive: !r.isActive,
@@ -149,6 +150,12 @@ export function RecurringSection() {
                     <Badge variant="secondary" className="rounded-full gap-1 bg-primary/10 text-primary border-primary/25 text-[0.6rem] sm:text-[0.62rem]">
                       <Repeat size={9} /> {FREQUENCY_LABELS[r.frequency]}
                     </Badge>
+                    {r.accountName && (
+                      <Badge variant="secondary" className="max-w-[140px] rounded-full gap-1 bg-muted/70 text-foreground/80 border-border text-[0.6rem] sm:text-[0.62rem]">
+                        <Landmark size={9} className="shrink-0 text-muted-foreground" />
+                        <span className="truncate">{r.accountName}</span>
+                      </Badge>
+                    )}
                     {!r.isActive && (
                       <Badge variant="secondary" className="rounded-full bg-muted text-muted-foreground border-border text-[0.6rem] sm:text-[0.62rem]">
                         <Pause size={9} className="mr-0.5" /> Paused

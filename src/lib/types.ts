@@ -200,6 +200,8 @@ export interface Recurring {
   notes: string | null;
   categoryId: string;
   category: Category;
+  accountId: string | null;
+  accountName?: string | null;
   frequency: Frequency;
   startDate: string;
   nextRunDate: string;
