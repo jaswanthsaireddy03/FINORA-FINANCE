@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { isSavingsAccount } from "@/lib/accounts";
+import { isSavingsAccount, SAVINGS_ENTRY_TOKEN_PREFIX, TX_OPTS } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -34,11 +34,16 @@ export async function GET() {
   const userId = auth.user.id;
 
   const savingsIds = await savingsAccountIds(userId);
+  const linkedTxWhere = {
+    userId,
+    OR: [
+      ...(savingsIds.length ? [{ accountId: { in: savingsIds } }] : []),
+      { clientToken: { startsWith: SAVINGS_ENTRY_TOKEN_PREFIX } },
+    ],
+  };
   const [savingsEntries, savingsSourcedTransactions, goals, goalTransactions, notifications] = await Promise.all([
     db.savingsTransaction.count({ where: { userId } }),
-    savingsIds.length
-      ? db.transaction.count({ where: { userId, accountId: { in: savingsIds } } })
-      : Promise.resolve(0),
+    db.transaction.count({ where: linkedTxWhere }),
     db.goal.count({ where: { userId } }),
     db.savingsGoalTransaction.count({ where: { userId } }),
     db.notification.count({ where: { userId, type: { in: [...SAVINGS_NOTIFICATION_TYPES] } } }),
@@ -103,9 +108,15 @@ export async function POST(req: NextRequest) {
       const goalTransactions = await tx.savingsGoalTransaction.deleteMany({ where: { userId } });
       const goals = await tx.goal.deleteMany({ where: { userId } });
       const savingsEntries = await tx.savingsTransaction.deleteMany({ where: { userId } });
-      const savingsSourcedTransactions = savingsIds.length
-        ? await tx.transaction.deleteMany({ where: { userId, accountId: { in: savingsIds } } })
-        : { count: 0 };
+      const savingsSourcedTransactions = await tx.transaction.deleteMany({
+        where: {
+          userId,
+          OR: [
+            ...(savingsIds.length ? [{ accountId: { in: savingsIds } }] : []),
+            { clientToken: { startsWith: SAVINGS_ENTRY_TOKEN_PREFIX } },
+          ],
+        },
+      });
       const notifications = await tx.notification.deleteMany({
         where: { userId, type: { in: [...SAVINGS_NOTIFICATION_TYPES] } },
       });
@@ -117,7 +128,7 @@ export async function POST(req: NextRequest) {
         goalTransactions: goalTransactions.count,
         notifications: notifications.count,
       };
-    });
+    }, TX_OPTS);
 
     const totalDeleted =
       deleted.savingsEntries +

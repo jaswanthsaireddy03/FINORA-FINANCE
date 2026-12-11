@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { ensureSettings } from "@/lib/seed";
-import { computeSavingsFlows, isSavingsAccount, loadMovements, type MovementRows } from "@/lib/accounts";
+import { computeSavingsFlows, computeSavingsSpendableAdjustment, isSavingsAccount, loadMovements, type MovementRows } from "@/lib/accounts";
 import { addMonths, monthRange, round2, safeDiv } from "@/lib/format";
 import type { BudgetStatusInfo, MonthStats, SummaryResponse } from "@/lib/types";
 
@@ -124,12 +124,13 @@ export async function GET(req: NextRequest) {
 
   const thisMonth = buildMonthStats(agg.curIncome, agg.curExpenses, agg.curCount, month, rows);
   const prevMonthStats = buildMonthStats(agg.prevIncome, agg.prevExpenses, agg.prevCount, prevMonth, rows);
+  const spendableAdjustment = computeSavingsSpendableAdjustment(rows);
 
   const body: SummaryResponse = {
     openingBalance: round2(settings.openingBalance),
     totalIncome,
     totalExpenses,
-    availableBalance: round2(settings.openingBalance + totalIncome - totalExpenses - savingsSourcedIncome),
+    availableBalance: round2(settings.openingBalance + totalIncome - totalExpenses - savingsSourcedIncome + spendableAdjustment),
     thisMonth,
     prevMonth: prevMonthStats,
     today: {

@@ -7,7 +7,7 @@ import { formatDate, formatMoney } from "@/lib/format";
 import type { Category, TxType } from "@/lib/types";
 import {
   BadgeIndianRupee, Briefcase, Building2, Bus, CircleDollarSign, Clapperboard, Droplets, Gift,
-  GraduationCap, HeartPulse, Home, KeyRound, Landmark, Laptop, Percent, Plane, Repeat, Shield,
+  GraduationCap, HeartPulse, Home, KeyRound, Landmark, Laptop, Percent, PiggyBank, Plane, Repeat, Shield,
   ShoppingCart, ShoppingBag, Sparkles, TrendingUp, Utensils, Users, Wallet, Wifi, Zap, PieChart,
   type LucideIcon,
 } from "lucide-react";
@@ -25,13 +25,16 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   Briefcase, Laptop, Building2, TrendingUp, Percent, KeyRound, Gift, CircleDollarSign,
   Utensils, ShoppingCart, Bus, ShoppingBag, Home, Zap, Droplets, Wifi, HeartPulse,
-  GraduationCap, Clapperboard, Plane, Landmark, Shield, Sparkles, Repeat, Users, Wallet,
+  GraduationCap, Clapperboard, Plane, Landmark, Shield, Sparkles, Repeat, Users, Wallet, PiggyBank,
 };
 
 const FALLBACK_ICON: Record<TxType, LucideIcon> = { INCOME: BadgeIndianRupee, EXPENSE: Wallet };
 
 export function CategoryIcon({ category, size = 16, className }: { category: Pick<Category, "name" | "type">; size?: number; className?: string }) {
-  const Icon = ICONS[`${category.type}:${category.name}`] ?? FALLBACK_ICON[category.type];
+  const Icon =
+    ICONS[`${category.type}:${category.name}`] ??
+    (category.name === "Savings" ? PiggyBank : undefined) ??
+    FALLBACK_ICON[category.type];
   return <Icon size={size} className={className} aria-hidden="true" />;
 }
 

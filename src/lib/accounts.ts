@@ -19,7 +19,7 @@
 //    unchanged (it is excluded from the spendable pool; see api/summary).
 //  · Total Savings = Σ balances of savings-marked accounts.
 
-import type { AccountTransfer, BankAccount, SavingsTransaction, Transaction } from "@prisma/client";
+import type { AccountTransfer, BankAccount, Prisma, SavingsTransaction, Transaction } from "@prisma/client";
 import { db } from "@/lib/db";
 import { round2 } from "@/lib/format";
 import { ACCOUNT_TYPE_LABELS, ACCOUNT_PURPOSE_LABELS } from "@/lib/constants";
@@ -34,11 +34,22 @@ export type AccountStatus = "ACTIVE" | "INACTIVE";
 
 // ---------- movement loading ----------
 
+export const SAVINGS_ENTRY_TOKEN_PREFIX = "savings-entry:";
+
+export function isLinkedSavingsEntryTx(t: { clientToken?: string | null }): boolean {
+  return Boolean(t.clientToken?.startsWith(SAVINGS_ENTRY_TOKEN_PREFIX));
+}
+
+export function linkedSavingsEntryId(clientToken?: string | null): string | null {
+  if (!clientToken?.startsWith(SAVINGS_ENTRY_TOKEN_PREFIX)) return null;
+  return clientToken.slice(SAVINGS_ENTRY_TOKEN_PREFIX.length) || null;
+}
+
 export interface MovementRows {
   accounts: BankAccount[];
   transfers: Pick<AccountTransfer, "id" | "fromAccountId" | "toAccountId" | "amount" | "date" | "status">[];
   savingsTxs: Pick<SavingsTransaction, "id" | "accountId" | "counterAccountId" | "type" | "amount" | "date">[];
-  txs: Pick<Transaction, "id" | "accountId" | "type" | "amount" | "date">[];
+  txs: (Pick<Transaction, "id" | "accountId" | "type" | "amount" | "date"> & { clientToken?: string | null })[];
 }
 
 /** Loads every balance-affecting movement for a user in 4 queries (small for a
@@ -59,7 +70,7 @@ export async function loadMovements(userId: string): Promise<MovementRows> {
     }),
     db.transaction.findMany({
       where: { userId, accountId: { not: null } },
-      select: { id: true, accountId: true, type: true, amount: true, date: true },
+      select: { id: true, accountId: true, type: true, amount: true, date: true, clientToken: true },
       orderBy: { date: "desc" },
     }),
   ]);
@@ -120,6 +131,8 @@ export function computeBalances(rows: MovementRows, opts: { before?: Date } = {}
   const savingsAccountIds = new Set(rows.accounts.filter(isSavingsAccount).map((a) => a.id));
   for (const t of rows.txs) {
     if (!t.accountId || t.date.getTime() > cutoff) continue;
+    // Linked savings-entry ledger rows mirror a SavingsTransaction already accounted for above.
+    if (isLinkedSavingsEntryTx(t)) continue;
     if (t.type === "INCOME") credit(t.accountId, t.amount);
     else if (savingsAccountIds.has(t.accountId)) credit(t.accountId, t.amount);
     else debit(t.accountId, t.amount);
@@ -192,6 +205,7 @@ export function computeSavingsFlows(rows: MovementRows, from: Date, to: Date): S
   }
   for (const t of rows.txs) {
     if (!t.accountId || !inRange(t.date)) continue;
+    if (isLinkedSavingsEntryTx(t)) continue;
     // Savings-source rule: a transaction sourced from a savings-marked account
     // always ADDS to the savings balance — income received into savings and
     // savings-sourced expenses both credit the account — so both count as
@@ -200,6 +214,37 @@ export function computeSavingsFlows(rows: MovementRows, from: Date, to: Date): S
   }
 
   return { inflow, outflow, inflowByDay, outflowByDay };
+}
+
+/** Net spendable-pool adjustment for transfers and unlinked savings movements
+ *  between non-savings accounts and savings-marked accounts. Linked savings
+ *  entries already adjust the dashboard's Available Balance via their paired
+ *  Transaction row, so they are skipped here to avoid double-counting. */
+export function computeSavingsSpendableAdjustment(rows: MovementRows): number {
+  const savingsIds = new Set(rows.accounts.filter(isSavingsAccount).map((a) => a.id));
+  const linkedEntryIds = new Set(
+    rows.txs.map((t) => linkedSavingsEntryId(t.clientToken)).filter((id): id is string => Boolean(id))
+  );
+
+  let delta = 0;
+  for (const t of rows.transfers) {
+    if (t.status !== "COMPLETED") continue;
+    const fromSav = savingsIds.has(t.fromAccountId);
+    const toSav = savingsIds.has(t.toAccountId);
+    if (!fromSav && toSav) delta = round2(delta - t.amount);
+    else if (fromSav && !toSav) delta = round2(delta + t.amount);
+  }
+  for (const s of rows.savingsTxs) {
+    if (linkedEntryIds.has(s.id) || !s.counterAccountId) continue;
+    const accSav = savingsIds.has(s.accountId);
+    const counterSav = savingsIds.has(s.counterAccountId);
+    if (s.type === "DEPOSIT" && accSav && !counterSav) {
+      delta = round2(delta - s.amount);
+    } else if (s.type === "WITHDRAWAL" && accSav && !counterSav) {
+      delta = round2(delta + s.amount);
+    }
+  }
+  return delta;
 }
 
 /** Total savings = Σ current balances of savings-marked accounts. */
@@ -275,4 +320,109 @@ export function savingsPresetRange(preset: SavingsPreset, customFrom?: string, c
     default:
       return null; // no date filter
   }
+}
+
+export const TX_OPTS = { maxWait: 10_000, timeout: 15_000 } as const;
+
+export function linkedSavingsTxType(
+  type: string,
+  counterAccountId?: string | null
+): "INCOME" | "EXPENSE" | null {
+  if (type === "WITHDRAWAL" && !counterAccountId) return null;
+  return type === "DEPOSIT" && Boolean(counterAccountId) ? "EXPENSE" : "INCOME";
+}
+
+export async function ensureSavingsCategoryId(
+  userId: string,
+  txType: "INCOME" | "EXPENSE"
+): Promise<string> {
+  const existing = await db.category.findFirst({
+    where: { userId, type: txType, name: "Savings" },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+  const created = await db.category.upsert({
+    where: { userId_type_name: { userId, type: txType, name: "Savings" } },
+    update: {},
+    create: {
+      userId,
+      type: txType,
+      name: "Savings",
+      color: txType === "EXPENSE" ? "#f59e0b" : "#10b981",
+      isCustom: false,
+    },
+    select: { id: true },
+  });
+  return created.id;
+}
+
+/** Keeps a matching Transaction Ledger row synchronized with a SavingsTransaction
+ *  so savings deposits (with source of money or external) and internal
+ *  withdrawals appear in the Transaction Ledger and update the dashboard. */
+export async function syncLinkedSavingsTransaction(
+  txClient: Prisma.TransactionClient,
+  params: {
+    userId: string;
+    entry: Pick<SavingsTransaction, "id" | "type" | "amount" | "date" | "description" | "notes" | "accountId" | "counterAccountId">;
+    accountName: string;
+    counterName?: string | null;
+    categoryId?: string;
+    isCreate?: boolean;
+  }
+): Promise<void> {
+  const { userId, entry, accountName, counterName, categoryId: preResolvedCategoryId, isCreate } = params;
+  const clientToken = `${SAVINGS_ENTRY_TOKEN_PREFIX}${entry.id}`;
+
+  if (entry.type === "WITHDRAWAL" && !entry.counterAccountId) {
+    if (!isCreate) {
+      await txClient.transaction.deleteMany({ where: { userId, clientToken } });
+    }
+    return;
+  }
+
+  const isInternalDeposit = entry.type === "DEPOSIT" && Boolean(entry.counterAccountId);
+  const txType = isInternalDeposit ? "EXPENSE" : "INCOME";
+  const txAccountId = entry.counterAccountId ?? entry.accountId;
+  const catColor = txType === "EXPENSE" ? "#f59e0b" : "#10b981";
+  const hint =
+    entry.type === "DEPOSIT"
+      ? entry.counterAccountId
+        ? `Savings deposit (${counterName ?? "Account"} → ${accountName})`
+        : `External savings deposit (→ ${accountName})`
+      : `Savings withdrawal (${accountName} → ${counterName ?? "Account"})`;
+  const txNotes = entry.notes ? `${entry.notes} · ${hint}` : hint;
+
+  const categoryId =
+    preResolvedCategoryId ??
+    (
+      await txClient.category.upsert({
+        where: { userId_type_name: { userId, type: txType, name: "Savings" } },
+        update: {},
+        create: { userId, type: txType, name: "Savings", color: catColor, isCustom: false },
+        select: { id: true },
+      })
+    ).id;
+
+  const payload = {
+    type: txType,
+    amount: round2(entry.amount),
+    description: entry.description,
+    notes: txNotes,
+    date: entry.date,
+    categoryId,
+    accountId: txAccountId,
+  };
+
+  if (isCreate) {
+    await txClient.transaction.create({
+      data: { userId, ...payload, clientToken },
+    });
+    return;
+  }
+
+  await txClient.transaction.upsert({
+    where: { clientToken },
+    update: payload,
+    create: { userId, ...payload, clientToken },
+  });
 }

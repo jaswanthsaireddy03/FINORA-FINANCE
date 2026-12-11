@@ -82,9 +82,11 @@ export const DEFAULT_CATEGORIES: DefaultCategory[] = [
 ];
 
 // Lucide icon component names mapped for category display.
-export const CATEGORY_ICON_MAP: Record<string, string> = Object.fromEntries(
-  DEFAULT_CATEGORIES.map((c) => [`${c.type}:${c.name}`, c.icon])
-);
+export const CATEGORY_ICON_MAP: Record<string, string> = {
+  ...Object.fromEntries(DEFAULT_CATEGORIES.map((c) => [`${c.type}:${c.name}`, c.icon])),
+  "INCOME:Savings": "PiggyBank",
+  "EXPENSE:Savings": "PiggyBank",
+};
 
 export const CATEGORY_COLOR_PALETTE = [
   "#06b6d4", "#14b8a6", "#10b981", "#84cc16", "#eab308",

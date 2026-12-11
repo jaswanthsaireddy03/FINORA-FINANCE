@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { serializeSavingsEntry } from "@/lib/serialize";
-import { computeBalances, loadMovements, validateDebit } from "@/lib/accounts";
+import { computeBalances, ensureSavingsCategoryId, linkedSavingsTxType, loadMovements, SAVINGS_ENTRY_TOKEN_PREFIX, syncLinkedSavingsTransaction, TX_OPTS, validateDebit } from "@/lib/accounts";
 import { round2 } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -63,20 +63,37 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       if (err) return NextResponse.json({ error: `Deposit blocked — ${err}` }, { status: 400 });
     }
 
-    const entry = await db.savingsTransaction.update({
-      where: { id },
-      data: {
-        accountId: d.accountId,
-        type: d.type,
-        amount: round2(d.amount),
-        date: new Date(`${d.date}T00:00:00.000Z`),
-        description: d.description,
-        notes: d.notes || null,
-        sourceType: d.counterAccountId ? "INTERNAL" : "EXTERNAL",
-        counterAccountId: d.counterAccountId ?? null,
-      },
-      include: { account: true, counter: true },
-    });
+    const linkedTxType = linkedSavingsTxType(d.type, d.counterAccountId);
+    const categoryId = linkedTxType
+      ? await ensureSavingsCategoryId(auth.user.id, linkedTxType)
+      : undefined;
+
+    const entry = await db.$transaction(async (tx) => {
+      const updated = await tx.savingsTransaction.update({
+        where: { id },
+        data: {
+          accountId: d.accountId,
+          type: d.type,
+          amount: round2(d.amount),
+          date: new Date(`${d.date}T00:00:00.000Z`),
+          description: d.description,
+          notes: d.notes || null,
+          sourceType: d.counterAccountId ? "INTERNAL" : "EXTERNAL",
+          counterAccountId: d.counterAccountId ?? null,
+        },
+        include: { account: true, counter: true },
+      });
+
+      await syncLinkedSavingsTransaction(tx, {
+        userId: auth.user.id,
+        entry: updated,
+        accountName: updated.account.name,
+        counterName: updated.counter?.name ?? null,
+        categoryId,
+      });
+
+      return updated;
+    }, TX_OPTS);
 
     return NextResponse.json(serializeSavingsEntry(entry));
   } catch (err) {
@@ -94,6 +111,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const existing = await db.savingsTransaction.findFirst({ where: { id, userId: auth.user.id } });
   if (!existing) return NextResponse.json({ error: "Savings entry not found." }, { status: 404 });
 
-  await db.savingsTransaction.delete({ where: { id } });
+  await db.$transaction(async (tx) => {
+    await tx.transaction.deleteMany({
+      where: { userId: auth.user.id, clientToken: `${SAVINGS_ENTRY_TOKEN_PREFIX}${id}` },
+    });
+    await tx.savingsTransaction.delete({ where: { id } });
+  }, TX_OPTS);
   return NextResponse.json({ id, deleted: true });
 }

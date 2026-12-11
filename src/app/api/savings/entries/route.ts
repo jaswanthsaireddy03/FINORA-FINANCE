@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { serializeSavingsEntry } from "@/lib/serialize";
-import { computeBalances, loadMovements, savingsPresetRange, validateDebit, SAVINGS_PRESETS } from "@/lib/accounts";
+import { computeBalances, ensureSavingsCategoryId, linkedSavingsTxType, loadMovements, savingsPresetRange, syncLinkedSavingsTransaction, TX_OPTS, validateDebit, SAVINGS_PRESETS } from "@/lib/accounts";
 import { notifyLowBalance } from "@/lib/alerts";
 import { ensureSettings } from "@/lib/seed";
 import { round2, dateKey } from "@/lib/format";
@@ -133,20 +133,38 @@ export async function POST(req: NextRequest) {
       if (err) return NextResponse.json({ error: `Deposit blocked — ${err}` }, { status: 400 });
     }
 
-    const entry = await db.savingsTransaction.create({
-      data: {
+    const linkedTxType = linkedSavingsTxType(d.type, d.counterAccountId);
+    const categoryId = linkedTxType
+      ? await ensureSavingsCategoryId(auth.user.id, linkedTxType)
+      : undefined;
+
+    const entry = await db.$transaction(async (tx) => {
+      const created = await tx.savingsTransaction.create({
+        data: {
+          userId: auth.user.id,
+          accountId: d.accountId,
+          type: d.type,
+          amount: round2(d.amount),
+          date: new Date(`${d.date}T00:00:00.000Z`),
+          description: d.description,
+          notes: d.notes || null,
+          sourceType: d.counterAccountId ? "INTERNAL" : "EXTERNAL",
+          counterAccountId: d.counterAccountId ?? null,
+        },
+        include: { account: true, counter: true },
+      });
+
+      await syncLinkedSavingsTransaction(tx, {
         userId: auth.user.id,
-        accountId: d.accountId,
-        type: d.type,
-        amount: round2(d.amount),
-        date: new Date(`${d.date}T00:00:00.000Z`),
-        description: d.description,
-        notes: d.notes || null,
-        sourceType: d.counterAccountId ? "INTERNAL" : "EXTERNAL",
-        counterAccountId: d.counterAccountId ?? null,
-      },
-      include: { account: true, counter: true },
-    });
+        entry: created,
+        accountName: created.account.name,
+        counterName: created.counter?.name ?? null,
+        categoryId,
+        isCreate: true,
+      });
+
+      return created;
+    }, TX_OPTS);
 
     // Minimum-balance alert after a withdrawal.
     if (d.type === "WITHDRAWAL" && account.minBalance != null) {

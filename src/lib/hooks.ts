@@ -198,7 +198,7 @@ export function useSaveTransaction() {
         throw err;
       }
     },
-    onSuccess: () => invalidateFinance(qc),
+    onSuccess: () => invalidateSavings(qc),
   });
 }
 
@@ -206,7 +206,7 @@ export function useDeleteTransaction() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<{ id: string }>(`/api/transactions/${id}`, { method: "DELETE" }),
-    onSuccess: () => invalidateFinance(qc),
+    onSuccess: () => invalidateSavings(qc),
   });
 }
 
