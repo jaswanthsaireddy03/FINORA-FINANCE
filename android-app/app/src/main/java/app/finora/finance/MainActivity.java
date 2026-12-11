@@ -292,6 +292,7 @@ public class MainActivity extends AppCompatActivity {
                 (v, scrollX, scrollY, oldScrollX, oldScrollY) -> swipeRefresh.setEnabled(!modalOpen && scrollY == 0));
 
         swipeRefresh.setOnRefreshListener(() -> {
+            webView.clearCache(true);
             String current = webView.getUrl();
             if (current == null || current.startsWith("file:///android_asset/")) {
                 webView.loadUrl(APP_URL);
@@ -315,6 +316,7 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
+            webView.clearCache(true);
             webView.loadUrl(APP_URL);
         }
     }
