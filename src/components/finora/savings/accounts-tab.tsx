@@ -13,7 +13,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ACCOUNT_TYPE_LABELS, ACCOUNT_PURPOSE_LABELS } from "@/lib/constants";
-import { formatDate } from "@/lib/format";
+import { formatDate, round2 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AccountTransferInfo, BankAccountInfo } from "@/lib/types";
 import { ArrowRight, Eye, Landmark, MoreVertical, Pencil, PiggyBank, Plus, Trash2, Wallet } from "lucide-react";
@@ -38,6 +38,9 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
 
   const accounts = useMemo(() => data?.accounts ?? [], [data]);
   const transfers = useMemo(() => (transfersData?.transfers ?? []).filter((t) => t.status === "COMPLETED").slice(0, 6), [transfersData]);
+  const combinedTotal = data?.totals.combined ?? 0;
+  const savingsTotal = data?.totals.savings ?? 0;
+  const remainingBalance = round2(combinedTotal - savingsTotal);
 
   const toggleStatus = async (id: string, active: boolean) => {
     const account = accounts.find((a) => a.id === id);
@@ -113,16 +116,36 @@ export function AccountsTab({ actions }: { actions: SavingsActions }) {
         }
       >
         {isLoading ? (
-          <Skeleton className="h-10 w-44" />
+          <Skeleton className="h-14 w-full sm:h-12" />
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end sm:gap-x-6 sm:gap-y-2">
-            <div className="min-w-0">
-              <p className="truncate text-lg font-bold finora-numeric sm:text-2xl">{fin.money(data?.totals.combined ?? 0)}</p>
-              <p className="mt-0.5 text-[0.68rem] text-muted-foreground sm:text-xs">Total across all accounts</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-border/60">
+            <div className="min-w-0 sm:pr-5">
+              <p className="truncate text-xl font-bold finora-numeric sm:text-2xl" title={fin.money(combinedTotal)}>
+                {fin.money(combinedTotal)}
+              </p>
+              <p className="mt-0.5 truncate text-[0.7rem] text-muted-foreground sm:text-xs">Total across all accounts</p>
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-base font-bold finora-numeric text-savings sm:text-lg">{fin.money(data?.totals.savings ?? 0)}</p>
-              <p className="mt-0.5 text-[0.68rem] text-muted-foreground sm:text-xs">In savings accounts</p>
+            <div className="grid grid-cols-2 divide-x divide-border/60 border-t border-border/60 pt-3 sm:col-span-2 sm:divide-x sm:border-t-0 sm:pt-0">
+              <div className="min-w-0 pr-3 sm:px-5">
+                <p className="truncate text-base font-bold finora-numeric text-savings sm:text-2xl" title={fin.money(savingsTotal)}>
+                  {fin.money(savingsTotal)}
+                </p>
+                <p className="mt-0.5 truncate text-[0.7rem] text-muted-foreground sm:text-xs">In savings accounts</p>
+              </div>
+              <div className="min-w-0 pl-3 sm:pl-5">
+                <p
+                  className={cn(
+                    "truncate text-base font-bold finora-numeric sm:text-2xl",
+                    remainingBalance < 0 ? "text-expense" : "text-primary"
+                  )}
+                  title={fin.money(remainingBalance)}
+                >
+                  {fin.money(remainingBalance)}
+                </p>
+                <p className="mt-0.5 truncate text-[0.7rem] text-muted-foreground sm:text-xs" title="Remaining balance apart from savings">
+                  Remaining balance
+                </p>
+              </div>
             </div>
           </div>
         )}
