@@ -1,22 +1,18 @@
 "use client";
 
-// Right-column Budget Insights, Monthly Spending Breakdown (responsive chart +
-// list fallback + comparison table), and clickable Budget History.
+// Right-column Budget Insights and clickable Budget History.
 import { useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { formatMonth, monthLabel, round2, safeDiv } from "@/lib/format";
+import { formatMonth, monthLabel } from "@/lib/format";
 import type { BudgetHistoryItem, BudgetResponse } from "@/lib/types";
 import { EmptyState, SectionCard, useFin } from "@/components/finora/shared";
 import { formatPct } from "@/components/finora/budget/budget-shared";
@@ -31,35 +27,8 @@ import {
   History,
   Lightbulb,
   OctagonAlert,
-  PieChart as PieChartIcon,
   TriangleAlert,
 } from "lucide-react";
-
-const CHART_PALETTE = [
-  "#22d3ee", "#2dd4bf", "#34d399", "#fbbf24", "#fb7185",
-  "#f97316", "#a78bfa", "#84cc16", "#e879f9", "#94a3b8",
-];
-
-function SpendingTip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: { name?: string; value?: number; payload?: { share?: number } }[];
-}) {
-  const fin = useFin();
-  if (!active || !payload || payload.length === 0) return null;
-  const entry = payload[0];
-  return (
-    <div className="rounded-lg border border-border bg-popover/95 px-3 py-2 text-xs shadow-xl">
-      <p className="font-semibold text-foreground">{entry.name}</p>
-      <p className="mt-0.5 text-muted-foreground">
-        <span className="font-semibold text-foreground finora-numeric">{fin.money(Number(entry.value ?? 0))}</span>
-        {entry.payload?.share != null && <> · {formatPct(entry.payload.share)}</>}
-      </p>
-    </div>
-  );
-}
 
 function HistoryTip({
   active,
@@ -254,158 +223,6 @@ function InsightRow({
       <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className={cn("text-right font-semibold finora-numeric", valueClass)}>{value}</span>
     </div>
-  );
-}
-
-// ---------- Monthly Spending Breakdown Section (Section 6) ----------
-
-export function MonthlySpendingBreakdown({
-  budget,
-  loading,
-}: {
-  budget: BudgetResponse | undefined;
-  loading: boolean;
-}) {
-  const fin = useFin();
-
-  const slices = useMemo(() => {
-    if (!budget) return [];
-    const total = budget.spent;
-    const all = [
-      ...budget.categoryBudgets
-        .filter((c) => c.spent > 0)
-        .map((c) => ({ name: c.name, value: c.spent, color: c.color })),
-      ...budget.unallocatedCategories.map((u) => ({ name: u.name, value: u.spent, color: u.color })),
-    ].sort((a, b) => b.value - a.value);
-
-    return all.map((item, idx) => ({
-      name: item.name,
-      value: item.value,
-      color: item.color ?? CHART_PALETTE[idx % CHART_PALETTE.length],
-      share: total > 0 ? round2(safeDiv(item.value, total) * 100) : 0,
-    }));
-  }, [budget]);
-
-  return (
-    <SectionCard
-      icon={PieChartIcon}
-      title="Monthly Spending Breakdown"
-      description={budget ? `Actual spending by category · ${formatMonth(budget.month)}` : "Category breakdown"}
-    >
-      {loading || !budget ? (
-        <div className="space-y-3">
-          <Skeleton className="h-44 w-full rounded-xl" />
-          <Skeleton className="h-28 w-full rounded-xl" />
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {slices.length === 0 ? (
-            <EmptyState
-              icon={PieChartIcon}
-              title="No expenses recorded this month"
-              description="Category spending breakdown will appear once qualifying expenses are logged."
-              className="py-6"
-            />
-          ) : (
-            <>
-              <div className="h-48 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={slices}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={48}
-                      outerRadius={76}
-                      paddingAngle={2}
-                      stroke="none"
-                    >
-                      {slices.map((s) => (
-                        <Cell key={s.name} fill={s.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip content={<SpendingTip />} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-
-              {/* Clean legend / mobile-friendly table list */}
-              <ul className="max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
-                {slices.map((s) => (
-                  <li key={s.name} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-muted/30">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: s.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1 truncate font-medium">{s.name}</span>
-                    <span className="shrink-0 font-semibold finora-numeric">{fin.money(s.value)}</span>
-                    <span className="w-12 shrink-0 text-right text-muted-foreground finora-numeric">
-                      {formatPct(s.share)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {/* Current Month Comparison Table */}
-          <div className="overflow-hidden rounded-xl border border-border/60">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="h-8 text-[0.7rem] uppercase tracking-wider">Metric</TableHead>
-                  <TableHead className="h-8 text-right text-[0.7rem] uppercase tracking-wider">Current Month</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="text-xs">
-                <TableRow>
-                  <TableCell className="text-muted-foreground">Total Budget</TableCell>
-                  <TableCell className="text-right font-semibold finora-numeric">
-                    {budget.hasBudget ? fin.money(budget.limit) : "Not set"}
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className="text-muted-foreground">Total Spent</TableCell>
-                  <TableCell className="text-right font-semibold text-expense finora-numeric">
-                    {fin.money(budget.spent)}
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className="text-muted-foreground">
-                    {budget.hasBudget && budget.remaining < 0 ? "Overspent" : "Remaining"}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "text-right font-semibold finora-numeric",
-                      !budget.hasBudget
-                        ? "text-muted-foreground"
-                        : budget.remaining < 0
-                          ? "text-expense"
-                          : "text-income"
-                    )}
-                  >
-                    {budget.hasBudget
-                      ? budget.remaining < 0
-                        ? fin.money(Math.abs(budget.remaining))
-                        : fin.money(budget.remaining)
-                      : "—"}
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell className="text-muted-foreground">Allocation Used</TableCell>
-                  <TableCell className="text-right font-semibold finora-numeric">
-                    {budget.hasBudget ? formatPct(budget.utilization) : "—"}
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      )}
-    </SectionCard>
   );
 }
 

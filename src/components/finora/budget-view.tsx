@@ -6,7 +6,7 @@
 //  3. Overall Budget Progress (capped visually at 100%, overspend shown clearly)
 //  4. Two-column layout (desktop) / single-column stack (mobile):
 //       Left:  Category-wise Budgets (Within Budget / Nearing Limit / Over Budget / Unallocated Spending)
-//       Right: Spending Insights + Monthly Spending Breakdown (+ comparison table)
+//       Right: Spending Insights
 //  5. Budget History
 //  6. Clean Budget Setup / Edit Modal with Unallocated calculation & validation
 import { useMemo, useState } from "react";
@@ -27,7 +27,6 @@ import { BudgetCategoriesSection } from "@/components/finora/budget/budget-categ
 import {
   BudgetHistorySection,
   BudgetInsightsSection,
-  MonthlySpendingBreakdown,
 } from "@/components/finora/budget/budget-insights-breakdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -315,7 +314,6 @@ export function BudgetView() {
         </div>
         <div className="min-w-0 space-y-4 sm:space-y-5 lg:col-span-5">
           <BudgetInsightsSection budget={budget} loading={isLoading} />
-          <MonthlySpendingBreakdown budget={budget} loading={isLoading} />
         </div>
       </div>
 
