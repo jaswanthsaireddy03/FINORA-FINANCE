@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
-import { monthRange, round2, safeDiv } from "@/lib/format";
+import { SAVINGS_ENTRY_TOKEN_PREFIX } from "@/lib/accounts";
+import { computeBudgetUtilization, getUserSavingsAccountIds } from "@/lib/budget";
+import { monthKey, monthRange, round2 } from "@/lib/format";
 import type { BudgetHistoryItem } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/budgets/history — all configured budgets with actual spending.
+// GET /api/budgets/history — all configured budgets with actual qualifying spending.
 export async function GET() {
   const userId = await getVerifiedCookieUserId();
   if (!userId) return unauthorizedResponse();
 
-  const [exists, budgets] = await Promise.all([
+  const [exists, budgets, savingsIds] = await Promise.all([
     userExists(userId),
     db.budget.findMany({
       where: { userId },
@@ -19,6 +21,7 @@ export async function GET() {
       take: 24,
       select: { month: true, limit: true },
     }),
+    getUserSavingsAccountIds(userId),
   ]);
   if (!exists) return unauthorizedResponse();
 
@@ -26,26 +29,36 @@ export async function GET() {
     return NextResponse.json([] satisfies BudgetHistoryItem[]);
   }
 
-  // Single SQL aggregation across the full span of configured budget months
-  // instead of N+1 sequential/parallel aggregate queries.
   const oldestMonth = budgets[budgets.length - 1].month;
   const newestMonth = budgets[0].month;
   const from = monthRange(oldestMonth).from;
   const to = monthRange(newestMonth).to;
 
-  const monthlyTotals = await db.$queryRaw<{ month: string; spent: number }[]>`
-    SELECT
-      to_char(date AT TIME ZONE 'UTC', 'YYYY-MM') AS "month",
-      COALESCE(SUM(amount), 0)::float8 AS "spent"
-    FROM "Transaction"
-    WHERE "userId" = ${userId}
-      AND type = 'EXPENSE'
-      AND date >= ${from}
-      AND date <= ${to}
-    GROUP BY 1
-  `;
+  const txs = await db.transaction.findMany({
+    where: {
+      userId,
+      type: "EXPENSE",
+      date: { gte: from, lte: to },
+      AND: [
+        {
+          OR: [
+            { clientToken: null },
+            { NOT: { clientToken: { startsWith: SAVINGS_ENTRY_TOKEN_PREFIX } } },
+          ],
+        },
+        ...(savingsIds.length > 0
+          ? [{ OR: [{ accountId: null }, { accountId: { notIn: savingsIds } }] }]
+          : []),
+      ],
+    },
+    select: { date: true, amount: true },
+  });
 
-  const spentByMonth = new Map(monthlyTotals.map((r) => [r.month, round2(r.spent)]));
+  const spentByMonth = new Map<string, number>();
+  for (const t of txs) {
+    const m = monthKey(t.date);
+    spentByMonth.set(m, round2((spentByMonth.get(m) ?? 0) + t.amount));
+  }
 
   const history: BudgetHistoryItem[] = budgets.map((b) => {
     const spent = spentByMonth.get(b.month) ?? 0;
@@ -53,7 +66,7 @@ export async function GET() {
       month: b.month,
       limit: b.limit,
       spent,
-      utilization: round2(safeDiv(spent, b.limit) * 100),
+      utilization: computeBudgetUtilization(spent, b.limit),
     };
   });
 

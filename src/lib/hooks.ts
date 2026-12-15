@@ -4,12 +4,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, newClientToken, queueOfflineTransaction, ApiError, QueuedOfflineError } from "@/lib/api";
 import type {
-  AccountDetailResponse, AccountTransferInfo, AccountsResponse, AppNotification, BudgetResponse, BudgetHistoryItem,
+  AccountDetailResponse, AccountTransferInfo, AccountsResponse, AppNotification, BudgetExpensesResponse, BudgetResponse, BudgetHistoryItem,
   CalendarResponse, Category, Goal, GoalTransaction, MonthlySummaryResponse, NetWorthItemInfo, NetWorthResponse,
   Recurring, RecurringBillInfo, ReportsResponse, ReportRangeKey, SavingsClearPreview, SavingsClearResult, SavingsEntry,
   SavingsEntryFilters, SavingsEntryListResponse, SavingsSummaryResponse, SpendingInsight, SummaryResponse, Transaction,
   TxFilters, TxListResponse, TxType, User, UserSettings, Frequency, CategoryBudgetInfo, AccountType, AccountPurpose, AccountStatus,
 } from "@/lib/types";
+import { localTodayKey } from "@/lib/format";
 
 export const qk = {
   me: ["me"] as const,
@@ -18,6 +19,8 @@ export const qk = {
   summary: (month: string, today: string) => ["summary", month, today] as const,
   reports: (r: ReportRangeInput) => ["reports", r] as const,
   budget: (month: string) => ["budget", month] as const,
+  budgetExpenses: (f: { month: string; search?: string; categoryId?: string; order?: string; page?: number; limit?: number }) =>
+    ["budgetExpenses", f] as const,
   budgetHistory: ["budgetHistory"] as const,
   goals: ["goals"] as const,
   recurring: ["recurring"] as const,
@@ -77,6 +80,7 @@ export function invalidateFinance(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: ["summary"] });
   void qc.invalidateQueries({ queryKey: ["reports"] });
   void qc.invalidateQueries({ queryKey: ["budget"] });
+  void qc.invalidateQueries({ queryKey: ["budgetExpenses"] });
   void qc.invalidateQueries({ queryKey: ["budgetHistory"] });
   void qc.invalidateQueries({ queryKey: ["calendar"] });
   void qc.invalidateQueries({ queryKey: ["monthlySummary"] });
@@ -234,15 +238,17 @@ export function useReports(range: ReportRangeInput) {
 // ---------- budget ----------
 
 export function useBudget(month: string) {
+  const today = localTodayKey();
   return useQuery({
     queryKey: qk.budget(month),
-    queryFn: () => api<BudgetResponse>(`/api/budgets?month=${month}`),
+    queryFn: () => api<BudgetResponse>(`/api/budgets?month=${month}&today=${today}`),
   });
 }
 
 export interface SaveBudgetInput {
   month: string;
   limit: number;
+  description?: string | null;
   categoryBudgets: { categoryId: string; limit: number }[];
 }
 
@@ -250,8 +256,35 @@ export function useSaveBudget() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: SaveBudgetInput) =>
-      api<BudgetResponse>("/api/budgets", { method: "PUT", body: JSON.stringify(input) }),
+      api<BudgetResponse>("/api/budgets", {
+        method: "PUT",
+        body: JSON.stringify({ ...input, today: localTodayKey() }),
+      }),
     onSuccess: () => invalidateFinance(qc),
+  });
+}
+
+export function useBudgetExpenses(filters: {
+  month: string;
+  search?: string;
+  categoryId?: string;
+  order?: "asc" | "desc";
+  page?: number;
+  limit?: number;
+}) {
+  return useQuery({
+    queryKey: qk.budgetExpenses(filters),
+    queryFn: () => {
+      const p = new URLSearchParams();
+      p.set("month", filters.month);
+      if (filters.search) p.set("search", filters.search);
+      if (filters.categoryId) p.set("categoryId", filters.categoryId);
+      if (filters.order) p.set("order", filters.order);
+      if (filters.page) p.set("page", String(filters.page));
+      if (filters.limit) p.set("limit", String(filters.limit));
+      return api<BudgetExpensesResponse>(`/api/budgets/expenses?${p.toString()}`);
+    },
+    placeholderData: (prev) => prev,
   });
 }
 

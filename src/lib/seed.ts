@@ -2,7 +2,8 @@
 import type { User } from "@prisma/client";
 import { db } from "@/lib/db";
 import { DEFAULT_CATEGORIES } from "@/lib/constants";
-import { monthKey, monthRange, formatMoney } from "@/lib/format";
+import { getQualifyingBudgetSpent } from "@/lib/budget";
+import { monthKey, monthRange, formatMoney, round2 } from "@/lib/format";
 
 export async function seedDefaultCategories(userId: string) {
   await db.category.createMany({
@@ -42,16 +43,13 @@ async function createNotificationIfAbsent(
 export async function checkBudgetNotifications(user: User, month: string) {
   const budget = await db.budget.findUnique({ where: { userId_month: { userId: user.id, month } } });
   if (!budget) return;
-  const { from, to } = monthRange(month);
-  const agg = await db.transaction.aggregate({
-    where: { userId: user.id, type: "EXPENSE", date: { gte: from, lte: to } },
-    _sum: { amount: true },
-  });
-  const spent = agg._sum.amount ?? 0;
+  const spent = await getQualifyingBudgetSpent(user.id, month);
   const utilization = budget.limit > 0 ? (spent / budget.limit) * 100 : 0;
   const settings = await ensureSettings(user.id);
   const cur = settings.currency;
   const fmt = (n: number) => formatMoney(n, cur, { decimals: 0 });
+  const overBudget = round2(spent) > round2(budget.limit);
+  const atLimit = round2(spent) === round2(budget.limit);
 
   if (utilization >= 50) {
     await createNotificationIfAbsent(
@@ -71,7 +69,7 @@ export async function checkBudgetNotifications(user: User, month: string) {
       `You've spent ${fmt(spent)} of your ${fmt(budget.limit)} monthly budget (${utilization.toFixed(0)}%). Time to slow down.`
     );
   }
-  if (utilization >= 100 && utilization < 110) {
+  if (atLimit) {
     await createNotificationIfAbsent(
       user.id,
       `budget-100-${user.id}-${month}`,
@@ -80,7 +78,7 @@ export async function checkBudgetNotifications(user: User, month: string) {
       `Your ${month} budget of ${fmt(budget.limit)} is fully used. Further spending goes over budget.`
     );
   }
-  if (utilization >= 110) {
+  if (overBudget) {
     await createNotificationIfAbsent(
       user.id,
       `budget-over-${user.id}-${month}`,

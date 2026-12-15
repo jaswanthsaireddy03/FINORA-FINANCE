@@ -105,8 +105,46 @@ export interface CategoryBudgetInfo {
   status: "ok" | "warning" | "critical" | "exceeded";
 }
 
+export interface UnallocatedCategorySpending {
+  categoryId: string;
+  name: string;
+  color: string | null;
+  spent: number;
+  shareOfSpent: number;
+}
+
+export interface BudgetInsights {
+  highestSpendingCategory: { categoryId: string; name: string; color: string | null; amount: number } | null;
+  lowestRemainingCategory: { categoryId: string; name: string; color: string | null; remaining: number; limit: number } | null;
+  approachingCategories: { categoryId: string; name: string; color: string | null; utilization: number; remaining: number }[];
+  exceededCategories: { categoryId: string; name: string; color: string | null; utilization: number; overspent: number }[];
+  unallocatedSpent: number;
+  elapsedDays: number;
+  remainingDays: number;
+  totalDays: number;
+  isCurrentMonth: boolean;
+  isPastMonth: boolean;
+  isFutureMonth: boolean;
+  dailyAverageSpending: number;
+  suggestedDailyAllowance: number | null;
+}
+
 export interface BudgetResponse extends BudgetStatusInfo {
+  description: string | null;
+  allocatedTotal: number;
+  unallocatedBudget: number;
+  unallocatedSpent: number;
   categoryBudgets: CategoryBudgetInfo[];
+  unallocatedCategories: UnallocatedCategorySpending[];
+  insights: BudgetInsights;
+}
+
+export interface BudgetExpensesResponse {
+  transactions: Transaction[];
+  total: number;
+  page: number;
+  pageCount: number;
+  totalSpent: number;
 }
 
 export interface BudgetHistoryItem {
