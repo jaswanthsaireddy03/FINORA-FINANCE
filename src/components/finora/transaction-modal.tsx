@@ -189,7 +189,7 @@ export function TransactionModal() {
   }, [bodyScrollEl]);
 
   const onSubmit = async (values: FormValues) => {
-    if (needsConfirm) return; // safety: the Confirm step gates the submit button
+    if (needsConfirm || saveTx.isPending) return; // safety: prevent double-submit or unconfirmed savings expense
     try {
       await saveTx.mutateAsync({
         id: editTx?.id,

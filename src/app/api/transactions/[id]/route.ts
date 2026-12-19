@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -126,8 +126,17 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       return updated;
     }, TX_OPTS);
 
-    await checkBudgetNotifications(auth.user, monthKey(tx.date));
-    await checkBudgetNotifications(auth.user, monthKey(existing.date));
+    const newMonth = monthKey(tx.date);
+    const oldMonth = monthKey(existing.date);
+    const capturedUser = auth.user;
+    after(async () => {
+      try {
+        const months = newMonth === oldMonth ? [newMonth] : [newMonth, oldMonth];
+        await Promise.all(months.map((m) => checkBudgetNotifications(capturedUser, m)));
+      } catch (err) {
+        console.error("transaction update budget notification error", err);
+      }
+    });
     return NextResponse.json(serializeTransaction(tx));
   } catch (err) {
     console.error("transaction update error", err);
@@ -144,15 +153,25 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     const existing = await db.transaction.findFirst({ where: { id, userId: auth.user.id } });
     if (!existing) return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
     const linkedEntryId = linkedSavingsEntryId(existing.clientToken);
-    await db.$transaction(async (txClient) => {
-      await txClient.transaction.delete({ where: { id } });
-      if (linkedEntryId) {
+    if (linkedEntryId) {
+      await db.$transaction(async (txClient) => {
+        await txClient.transaction.delete({ where: { id } });
         await txClient.savingsTransaction.deleteMany({
           where: { id: linkedEntryId, userId: auth.user.id },
         });
+      }, TX_OPTS);
+    } else {
+      await db.transaction.delete({ where: { id } });
+    }
+    const deletedMonth = monthKey(existing.date);
+    const capturedUser = auth.user;
+    after(async () => {
+      try {
+        await checkBudgetNotifications(capturedUser, deletedMonth);
+      } catch (err) {
+        console.error("transaction delete budget notification error", err);
       }
-    }, TX_OPTS);
-    await checkBudgetNotifications(auth.user, monthKey(existing.date));
+    });
     return NextResponse.json({ id });
   } catch (err) {
     console.error("transaction delete error", err);

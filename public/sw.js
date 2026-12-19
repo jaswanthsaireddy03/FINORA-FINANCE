@@ -15,7 +15,7 @@
  * failure inside the SW degrades to the browser's default behavior.
  */
 
-const VERSION = "finora-v10";
+const VERSION = "finora-v11";
 const CACHE = `${VERSION}-shell`;
 
 const PRECACHE_URLS = [

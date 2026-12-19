@@ -203,7 +203,26 @@ export function useSaveTransaction() {
         throw err;
       }
     },
-    onSuccess: () => invalidateSavings(qc),
+    onSuccess: (_data, variables) => {
+      // Targeted invalidations instead of reloading every unrelated module (me, bills, goals, netWorth, transfers).
+      void qc.invalidateQueries({ queryKey: ["transactions"] });
+      void qc.invalidateQueries({ queryKey: ["summary"] });
+      void qc.invalidateQueries({ queryKey: ["reports"] });
+      void qc.invalidateQueries({ queryKey: ["budget"] });
+      void qc.invalidateQueries({ queryKey: ["budgetExpenses"] });
+      void qc.invalidateQueries({ queryKey: ["budgetHistory"] });
+      void qc.invalidateQueries({ queryKey: ["calendar"] });
+      void qc.invalidateQueries({ queryKey: ["monthlySummary"] });
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
+
+      if (variables.accountId || variables.id) {
+        void qc.invalidateQueries({ queryKey: ["accounts"] });
+        void qc.invalidateQueries({ queryKey: ["accountDetail"] });
+        void qc.invalidateQueries({ queryKey: ["savingsSummary"] });
+        void qc.invalidateQueries({ queryKey: ["savingsEntries"] });
+        void qc.invalidateQueries({ queryKey: ["insights"] });
+      }
+    },
   });
 }
 
@@ -211,7 +230,22 @@ export function useDeleteTransaction() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<{ id: string }>(`/api/transactions/${id}`, { method: "DELETE" }),
-    onSuccess: () => invalidateSavings(qc),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["transactions"] });
+      void qc.invalidateQueries({ queryKey: ["summary"] });
+      void qc.invalidateQueries({ queryKey: ["reports"] });
+      void qc.invalidateQueries({ queryKey: ["budget"] });
+      void qc.invalidateQueries({ queryKey: ["budgetExpenses"] });
+      void qc.invalidateQueries({ queryKey: ["budgetHistory"] });
+      void qc.invalidateQueries({ queryKey: ["calendar"] });
+      void qc.invalidateQueries({ queryKey: ["monthlySummary"] });
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
+      void qc.invalidateQueries({ queryKey: ["accounts"] });
+      void qc.invalidateQueries({ queryKey: ["accountDetail"] });
+      void qc.invalidateQueries({ queryKey: ["savingsSummary"] });
+      void qc.invalidateQueries({ queryKey: ["savingsEntries"] });
+      void qc.invalidateQueries({ queryKey: ["insights"] });
+    },
   });
 }
 

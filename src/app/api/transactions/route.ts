@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getVerifiedCookieUserId, requireUser, unauthorizedResponse, userExists } from "@/lib/auth";
@@ -99,9 +99,27 @@ export async function POST(req: NextRequest) {
     }
     const { type, amount, description, notes, date, categoryId, accountId, clientToken } = parsed.data;
 
-    const category = await db.category.findFirst({
-      where: { id: categoryId, userId: auth.user.id, type },
-    });
+    // Parallelize all pre-insert lookups to collapse sequential DB round-trips.
+    const needsBalanceCheck = Boolean(accountId && type === "EXPENSE");
+    const [category, account, movements, existingByToken] = await Promise.all([
+      db.category.findFirst({
+        where: { id: categoryId, userId: auth.user.id, type },
+        select: { id: true },
+      }),
+      accountId
+        ? db.bankAccount.findFirst({ where: { id: accountId, userId: auth.user.id } })
+        : Promise.resolve(null),
+      needsBalanceCheck ? loadMovements(auth.user.id) : Promise.resolve(null),
+      clientToken
+        ? db.transaction.findUnique({ where: { clientToken }, include: { category: true, account: true } })
+        : Promise.resolve(null),
+    ]);
+
+    // Idempotency: return the existing record if this clientToken was already saved.
+    if (existingByToken && existingByToken.userId === auth.user.id) {
+      return NextResponse.json(serializeTransaction(existingByToken));
+    }
+
     if (!category) {
       return NextResponse.json(
         { error: "Invalid category for this transaction type." },
@@ -110,9 +128,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Optional bank-account link: must belong to the user and be active.
-    let account: Awaited<ReturnType<typeof db.bankAccount.findFirst>> = null;
     if (accountId) {
-      account = await db.bankAccount.findFirst({ where: { id: accountId, userId: auth.user.id } });
       if (!account) return NextResponse.json({ error: "Account not found." }, { status: 404 });
       if (account.status !== "ACTIVE") {
         return NextResponse.json({ error: `The account ${account.name} is inactive.` }, { status: 400 });
@@ -125,9 +141,8 @@ export async function POST(req: NextRequest) {
     // SAVINGS-SOURCE RULE: a savings-marked source account is CREDITED by the
     // expense instead (savings grows), so the debit rule never applies to it.
     let newBalance: number | null = null;
-    if (account && type === "EXPENSE") {
-      const rows = await loadMovements(auth.user.id);
-      const balances = computeBalances(rows);
+    if (account && type === "EXPENSE" && movements) {
+      const balances = computeBalances(movements);
       const current = balances.get(account.id)?.balance ?? 0;
       if (isSavingsAccount(account)) {
         newBalance = round2(current + amount);
@@ -135,14 +150,6 @@ export async function POST(req: NextRequest) {
         const debitError = validateDebit(account, current, amount);
         if (debitError) return NextResponse.json({ error: debitError }, { status: 400 });
         newBalance = round2(current - amount);
-      }
-    }
-
-    // Idempotency: return the existing record if this clientToken was already saved.
-    if (clientToken) {
-      const existing = await db.transaction.findUnique({ where: { clientToken }, include: { category: true, account: true } });
-      if (existing && existing.userId === auth.user.id) {
-        return NextResponse.json(serializeTransaction(existing));
       }
     }
 
@@ -161,30 +168,37 @@ export async function POST(req: NextRequest) {
       include: { category: true, account: true },
     });
 
-    // Smart alerts (Module 6), computed from the real post-save state.
-    try {
-      const settings = await ensureSettings(auth.user.id);
-      const tasks: Promise<unknown>[] = [];
-      if (account && type === "EXPENSE") {
-        if (isSavingsAccount(account)) {
-          tasks.push(notifySavingsSpend(auth.user.id, account, tx.amount, newBalance ?? 0, settings.currency));
+    // Run post-save alerts & existing budget checks after flushing the HTTP response
+    // so transaction saving returns immediately without changing any notification rules.
+    const capturedUser = auth.user;
+    const capturedAccount = account;
+    const capturedNewBalance = newBalance;
+    const capturedTx = tx;
+    after(async () => {
+      try {
+        const settings = await ensureSettings(capturedUser.id);
+        const tasks: Promise<unknown>[] = [];
+        if (capturedAccount && type === "EXPENSE") {
+          if (isSavingsAccount(capturedAccount)) {
+            tasks.push(notifySavingsSpend(capturedUser.id, capturedAccount, capturedTx.amount, capturedNewBalance ?? 0, settings.currency));
+          }
+          if (capturedAccount.minBalance != null && (capturedNewBalance ?? 0) < capturedAccount.minBalance) {
+            tasks.push(notifyLowBalance(capturedUser.id, capturedAccount, capturedNewBalance ?? 0, settings.currency, dateKey(new Date())));
+          }
+          if (settings.lowBalanceThreshold > 0 && (capturedNewBalance ?? 0) < settings.lowBalanceThreshold) {
+            tasks.push(notifyGlobalLowBalance(capturedUser.id, capturedAccount, capturedNewBalance ?? 0, settings.currency, dateKey(new Date())));
+          }
         }
-        if (account.minBalance != null && (newBalance ?? 0) < account.minBalance) {
-          tasks.push(notifyLowBalance(auth.user.id, account, newBalance ?? 0, settings.currency, dateKey(new Date())));
+        if (settings.largeExpenseThreshold > 0 && type === "EXPENSE" && capturedTx.amount >= settings.largeExpenseThreshold) {
+          tasks.push(notifyLargeExpense(capturedUser.id, capturedTx.amount, capturedTx.description, settings.currency));
         }
-        if (settings.lowBalanceThreshold > 0 && (newBalance ?? 0) < settings.lowBalanceThreshold) {
-          tasks.push(notifyGlobalLowBalance(auth.user.id, account, newBalance ?? 0, settings.currency, dateKey(new Date())));
-        }
+        tasks.push(checkBudgetNotifications(capturedUser, monthKey(capturedTx.date)));
+        await Promise.all(tasks);
+      } catch (err) {
+        console.error("transaction post-save notification error", err);
       }
-      if (settings.largeExpenseThreshold > 0 && type === "EXPENSE" && tx.amount >= settings.largeExpenseThreshold) {
-        tasks.push(notifyLargeExpense(auth.user.id, tx.amount, tx.description, settings.currency));
-      }
-      if (tasks.length > 0) await Promise.all(tasks);
-    } catch (err) {
-      console.error("transaction alert generation error", err);
-    }
+    });
 
-    await checkBudgetNotifications(auth.user, monthKey(tx.date));
     return NextResponse.json(serializeTransaction(tx));
   } catch (err) {
     console.error("transaction create error", err);
