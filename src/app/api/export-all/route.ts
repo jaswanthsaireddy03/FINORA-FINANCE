@@ -24,7 +24,14 @@ export async function GET(req: NextRequest) {
     db.transaction.findMany({ where: { userId }, include: { category: true }, orderBy: { date: "desc" } }),
     db.budget.findMany({ where: { userId }, include: { categoryBudgets: true }, orderBy: { month: "desc" } }),
     db.goal.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
-    db.recurring.findMany({ where: { userId }, include: { category: true, account: { select: { name: true } } } }),
+    db.recurring.findMany({
+      where: { userId },
+      include: {
+        category: true,
+        account: { select: { name: true } },
+        toAccount: { select: { name: true } },
+      },
+    }),
   ]);
 
   const format = req.nextUrl.searchParams.get("format") || "json";
@@ -97,8 +104,9 @@ export async function GET(req: NextRequest) {
       type: r.type,
       amount: r.amount,
       description: r.description,
-      category: r.category.name,
+      category: r.category?.name ?? (r.type === "TRANSFER" ? "Account Transfer" : "Uncategorized"),
       account: r.account?.name ?? null,
+      toAccount: r.toAccount?.name ?? null,
       frequency: r.frequency,
       startDate: dateKey(r.startDate),
       nextRunDate: dateKey(r.nextRunDate),

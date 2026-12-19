@@ -210,7 +210,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     db.accountTransfer.count({ where: { toAccountId: id } }),
     db.recurringBill.count({ where: { accountId: id } }),
     db.goal.count({ where: { accountId: id } }),
-    db.recurring.count({ where: { accountId: id } }),
+    db.recurring.count({ where: { OR: [{ accountId: id }, { toAccountId: id }] } }),
   ]);
   const referenced =
     txCount + svCount + svCounterCount + trFromCount + trToCount + billCount + goalCount + recurringCount;

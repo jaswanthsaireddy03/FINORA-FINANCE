@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getVerifiedCookieUserId, unauthorizedResponse, userExists } from "@/lib/auth";
 import { dateKey, monthRange, round2 } from "@/lib/format";
-import type { CalendarResponse } from "@/lib/types";
+import type { CalendarResponse, RecurringType } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
           date: dateKey(cursor),
           description: r.description,
           amount: r.amount,
-          type: r.type as "INCOME" | "EXPENSE",
+          type: r.type as RecurringType,
         });
       }
       cursor = advance(cursor, r.frequency);

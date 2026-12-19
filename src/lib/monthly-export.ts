@@ -1244,7 +1244,13 @@ export async function generateMonthlyPdf(bundle: MonthlyExportBundle, formatMone
     ],
     bundle.recurring.map((r) => ({
       cells: [r.description.slice(0, 28), r.category.slice(0, 18), r.frequency, r.nextDueDate, amt(r.amount)],
-      colors: [SLATE_900, SLATE_600, SLATE_600, SLATE_600, r.type === "INCOME" ? GREEN : RED],
+      colors: [
+        SLATE_900,
+        SLATE_600,
+        SLATE_600,
+        SLATE_600,
+        r.type === "INCOME" ? GREEN : r.type === "TRANSFER" ? SLATE_600 : RED,
+      ],
     })),
     "No recurring transactions configured."
   );

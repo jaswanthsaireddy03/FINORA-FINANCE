@@ -4,9 +4,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, newClientToken, queueOfflineTransaction, ApiError, QueuedOfflineError } from "@/lib/api";
 import type {
-  AccountDetailResponse, AccountTransferInfo, AccountsResponse, AppNotification, BudgetExpensesResponse, BudgetResponse, BudgetHistoryItem,
-  CalendarResponse, Category, Goal, GoalTransaction, MonthlySummaryResponse, NetWorthItemInfo, NetWorthResponse,
-  Recurring, RecurringBillInfo, ReportsResponse, ReportRangeKey, SavingsClearPreview, SavingsClearResult, SavingsEntry,
+  AccountDetailResponse, AccountTransferInfo, AccountsResponse, AppNotification,
+  BudgetExpensesResponse, BudgetResponse, BudgetHistoryItem, CalendarResponse, Category, Goal, GoalTransaction,
+  MonthlySummaryResponse, NetWorthItemInfo, NetWorthResponse, Recurring, RecurringBillInfo, RecurringType,
+  ReportsResponse, ReportRangeKey, SavingsClearPreview, SavingsClearResult, SavingsEntry,
   SavingsEntryFilters, SavingsEntryListResponse, SavingsSummaryResponse, SpendingInsight, SummaryResponse, Transaction,
   TxFilters, TxListResponse, TxType, User, UserSettings, Frequency, CategoryBudgetInfo, AccountType, AccountPurpose, AccountStatus,
 } from "@/lib/types";
@@ -342,12 +343,13 @@ export function useRecurring() {
 
 export interface SaveRecurringInput {
   id?: string;
-  type: TxType;
+  type: RecurringType;
   amount: number;
   description: string;
   notes?: string | null;
-  categoryId: string;
+  categoryId?: string | null;
   accountId?: string | null;
+  toAccountId?: string | null;
   frequency: Frequency;
   startDate: string;
   isActive?: boolean;
@@ -363,7 +365,7 @@ export function useSaveRecurring() {
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["recurring"] });
-      invalidateFinance(qc);
+      invalidateSavings(qc);
     },
   });
 }
@@ -374,18 +376,18 @@ export function useDeleteRecurring() {
     mutationFn: (id: string) => api<{ id: string; transactionsKept: number }>(`/api/recurring/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["recurring"] });
-      invalidateFinance(qc);
+      invalidateSavings(qc);
     },
   });
 }
 
-/** Processes due recurring transactions; returns number of new transactions created. */
+/** Processes due recurring transactions/transfers; returns number of new entries created. */
 export function useProcessRecurring() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api<{ created: number; notified?: number }>("/api/recurring/process", { method: "POST" }),
     onSuccess: (res) => {
-      if (res.created > 0) invalidateFinance(qc);
+      if (res.created > 0) invalidateSavings(qc);
       else if (res.notified && res.notified > 0) void qc.invalidateQueries({ queryKey: ["notifications"] });
     },
   });

@@ -1,29 +1,36 @@
 // Shared recurring-transaction helpers (NOT a route file — route files may only export handlers).
 import { db } from "@/lib/db";
-import type { Recurring } from "@/lib/types";
-import type { BankAccount, Prisma } from "@prisma/client";
+import { round2 } from "@/lib/format";
+import type { Recurring, RecurringType } from "@/lib/types";
+import type { BankAccount, Category, Prisma } from "@prisma/client";
 
-type RecurringWithCategory = Prisma.RecurringGetPayload<{ include: { category: true } }> & {
+type RecurringWithRelations = Prisma.RecurringGetPayload<{ include: { category: true } }> & {
+  category: Category | null;
   account?: Pick<BankAccount, "name"> | null;
+  toAccount?: Pick<BankAccount, "name"> | null;
 };
 
-export function serializeRecurring(r: RecurringWithCategory): Recurring {
+export function serializeRecurring(r: RecurringWithRelations): Recurring {
   return {
     id: r.id,
-    type: r.type as "INCOME" | "EXPENSE",
+    type: r.type as RecurringType,
     amount: r.amount,
     description: r.description,
     notes: r.notes,
     categoryId: r.categoryId,
-    category: {
-      id: r.category.id,
-      name: r.category.name,
-      type: r.category.type as "INCOME" | "EXPENSE",
-      color: r.category.color,
-      isCustom: r.category.isCustom,
-    },
+    category: r.category
+      ? {
+          id: r.category.id,
+          name: r.category.name,
+          type: r.category.type as "INCOME" | "EXPENSE",
+          color: r.category.color,
+          isCustom: r.category.isCustom,
+        }
+      : null,
     accountId: r.accountId,
     accountName: r.account?.name ?? null,
+    toAccountId: r.toAccountId,
+    toAccountName: r.toAccount?.name ?? null,
     frequency: r.frequency as Recurring["frequency"],
     startDate: r.startDate.toISOString(),
     nextRunDate: r.nextRunDate.toISOString(),
@@ -64,11 +71,17 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
   const [due, upcoming] = await Promise.all([
     db.recurring.findMany({
       where: { userId, isActive: true, nextRunDate: { lte: endOfToday } },
-      include: { account: { select: { name: true } } },
+      include: {
+        account: { select: { name: true, status: true } },
+        toAccount: { select: { name: true, status: true } },
+      },
     }),
     db.recurring.findMany({
       where: { userId, isActive: true, nextRunDate: { gt: endOfToday, lte: soonEnd } },
-      include: { account: { select: { name: true } } },
+      include: {
+        account: { select: { name: true } },
+        toAccount: { select: { name: true } },
+      },
     }),
   ]);
 
@@ -80,38 +93,96 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
     let lastPosted: Date | null = null;
 
     while (next <= endOfToday && iterations < 500) {
-      const exists = await db.transaction.findFirst({ where: { recurringId: r.id, date: next } });
-      if (!exists) {
-        await db.transaction.create({
-          data: {
-            userId,
-            type: r.type,
-            amount: r.amount,
-            description: r.description,
-            notes: r.notes,
-            date: next,
-            categoryId: r.categoryId,
-            accountId: r.accountId ?? null,
-            recurringId: r.id,
-          },
-        });
-        created++;
-        notified++;
-        lastPosted = next;
-        await db.notification.upsert({
-          where: { key: `recurring-posted-${r.id}-${next.toISOString().slice(0, 10)}` },
-          update: {},
-          create: {
-            userId,
-            key: `recurring-posted-${r.id}-${next.toISOString().slice(0, 10)}`,
-            type: "RECURRING",
-            title: "Recurring transaction posted",
-            message: `${r.description}${r.account ? ` (${r.account.name})` : ""} — ${r.type === "INCOME" ? "+" : "-"}${r.amount.toFixed(2)} (${r.frequency.toLowerCase()}).`,
-          },
-        });
-      } else {
-        lastPosted = next;
+      const dateStr = next.toISOString().slice(0, 10);
+
+      if (r.type === "TRANSFER") {
+        if (!r.accountId || !r.toAccountId || r.accountId === r.toAccountId) {
+          next = advanceFrequency(next, r.frequency);
+          iterations++;
+          continue;
+        }
+        const exists = await db.accountTransfer.findFirst({ where: { recurringId: r.id, date: next } });
+        if (!exists) {
+          if (r.account?.status !== "ACTIVE" || r.toAccount?.status !== "ACTIVE") {
+            await db.notification.upsert({
+              where: { key: `recurring-skipped-${r.id}-${dateStr}` },
+              update: {},
+              create: {
+                userId,
+                key: `recurring-skipped-${r.id}-${dateStr}`,
+                type: "RECURRING",
+                title: "Recurring transfer skipped",
+                message: `${r.description} (${r.account?.name ?? "Source"} -> ${r.toAccount?.name ?? "Destination"}) was skipped because an account is inactive.`,
+              },
+            });
+            notified++;
+          } else {
+            await db.accountTransfer.create({
+              data: {
+                userId,
+                fromAccountId: r.accountId,
+                toAccountId: r.toAccountId,
+                amount: round2(r.amount),
+                date: next,
+                description: r.description,
+                notes: r.notes,
+                status: "COMPLETED",
+                recurringId: r.id,
+              },
+            });
+            created++;
+            notified++;
+            lastPosted = next;
+            await db.notification.upsert({
+              where: { key: `recurring-posted-${r.id}-${dateStr}` },
+              update: {},
+              create: {
+                userId,
+                key: `recurring-posted-${r.id}-${dateStr}`,
+                type: "RECURRING",
+                title: "Recurring transfer posted",
+                message: `${r.description} (${r.account.name} -> ${r.toAccount.name}) — ${round2(r.amount).toFixed(2)} (${r.frequency.toLowerCase()}).`,
+              },
+            });
+          }
+        } else {
+          lastPosted = next;
+        }
+      } else if (r.categoryId) {
+        const exists = await db.transaction.findFirst({ where: { recurringId: r.id, date: next } });
+        if (!exists) {
+          await db.transaction.create({
+            data: {
+              userId,
+              type: r.type,
+              amount: r.amount,
+              description: r.description,
+              notes: r.notes,
+              date: next,
+              categoryId: r.categoryId,
+              accountId: r.accountId ?? null,
+              recurringId: r.id,
+            },
+          });
+          created++;
+          notified++;
+          lastPosted = next;
+          await db.notification.upsert({
+            where: { key: `recurring-posted-${r.id}-${dateStr}` },
+            update: {},
+            create: {
+              userId,
+              key: `recurring-posted-${r.id}-${dateStr}`,
+              type: "RECURRING",
+              title: "Recurring transaction posted",
+              message: `${r.description}${r.account ? ` (${r.account.name})` : ""} — ${r.type === "INCOME" ? "+" : "-"}${r.amount.toFixed(2)} (${r.frequency.toLowerCase()}).`,
+            },
+          });
+        } else {
+          lastPosted = next;
+        }
       }
+
       next = advanceFrequency(next, r.frequency);
       iterations++;
     }
@@ -137,13 +208,24 @@ export async function processDueRecurrings(userId: string): Promise<{ created: n
     const existingSet = new Set(existing.map((e) => e.key));
     const toCreate = candidates
       .filter((c) => !existingSet.has(c.key))
-      .map((c) => ({
-        userId,
-        key: c.key,
-        type: "RECURRING",
-        title: "Recurring transaction due soon",
-        message: `${c.r.description}${c.r.account ? ` (${c.r.account.name})` : ""} (${c.r.type === "INCOME" ? "+" : "-"}${c.r.amount.toFixed(2)}) is due on ${c.dueKey}.`,
-      }));
+      .map((c) => {
+        const isTransfer = c.r.type === "TRANSFER";
+        const accountSuffix = isTransfer
+          ? ` (${c.r.account?.name ?? "Source"} -> ${c.r.toAccount?.name ?? "Destination"})`
+          : c.r.account
+            ? ` (${c.r.account.name})`
+            : "";
+        const amtLabel = isTransfer
+          ? c.r.amount.toFixed(2)
+          : `${c.r.type === "INCOME" ? "+" : "-"}${c.r.amount.toFixed(2)}`;
+        return {
+          userId,
+          key: c.key,
+          type: "RECURRING",
+          title: isTransfer ? "Recurring transfer due soon" : "Recurring transaction due soon",
+          message: `${c.r.description}${accountSuffix} (${amtLabel}) is due on ${c.dueKey}.`,
+        };
+      });
     if (toCreate.length > 0) {
       await db.notification.createMany({ data: toCreate, skipDuplicates: true });
       notified += toCreate.length;

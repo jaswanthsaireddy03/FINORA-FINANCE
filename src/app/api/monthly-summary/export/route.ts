@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
     getCategoryBudgets(userId, month),
     db.recurring.findMany({
       where: { userId },
-      include: { category: true },
+      include: { category: true, account: { select: { name: true } }, toAccount: { select: { name: true } } },
       orderBy: [{ isActive: "desc" }, { nextRunDate: "asc" }],
     }),
     db.recurringBill.findMany({
@@ -476,7 +476,13 @@ export async function GET(req: NextRequest) {
       amount: round2(r.amount),
       frequency: r.frequency,
       nextDueDate: dateKey(r.nextRunDate),
-      category: r.category.name,
+      category:
+        r.category?.name ??
+        (r.type === "TRANSFER" && r.account && r.toAccount
+          ? `${r.account.name} -> ${r.toAccount.name}`
+          : r.type === "TRANSFER"
+            ? "Account Transfer"
+            : "Uncategorized"),
       isActive: r.isActive,
     })),
     bills: bills.map((b) => {

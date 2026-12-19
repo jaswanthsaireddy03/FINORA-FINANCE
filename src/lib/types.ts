@@ -1,6 +1,7 @@
 // Shared types used by both the API routes and the client.
 
 export type TxType = "INCOME" | "EXPENSE";
+export type RecurringType = "INCOME" | "EXPENSE" | "TRANSFER";
 export type Frequency = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 export type ReportRangeKey = "thisMonth" | "lastMonth" | "thisYear" | "lastYear" | "all" | "custom";
 
@@ -232,14 +233,16 @@ export interface GoalTransaction {
 
 export interface Recurring {
   id: string;
-  type: TxType;
+  type: RecurringType;
   amount: number;
   description: string;
   notes: string | null;
-  categoryId: string;
-  category: Category;
+  categoryId: string | null;
+  category: Category | null;
   accountId: string | null;
   accountName?: string | null;
+  toAccountId: string | null;
+  toAccountName?: string | null;
   frequency: Frequency;
   startDate: string;
   nextRunDate: string;
@@ -455,7 +458,7 @@ export interface CalendarDay {
 export interface CalendarResponse {
   month: string;
   days: Record<number, CalendarDay>;
-  recurring: { date: string; description: string; amount: number; type: TxType }[];
+  recurring: { date: string; description: string; amount: number; type: RecurringType }[];
   bills: { date: string; description: string; amount: number }[];
 }
 

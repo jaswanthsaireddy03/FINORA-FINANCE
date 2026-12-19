@@ -130,12 +130,13 @@ model CategoryBudget {
 model Recurring {
   id          String    @id @default(cuid())
   userId      String
-  type        String // "INCOME" | "EXPENSE"
+  type        String // "INCOME" | "EXPENSE" | "TRANSFER"
   amount      Float
   description String
   notes       String?
-  categoryId  String
-  accountId   String?   // optional bank account this recurring income/expense flows through
+  categoryId  String?   // required for INCOME/EXPENSE; null for TRANSFER
+  accountId   String?   // optional bank account for INCOME/EXPENSE; source ("from") account for TRANSFER
+  toAccountId String?   // destination ("to") account when type === "TRANSFER"
   frequency   String // "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY"
   startDate   DateTime
   nextRunDate DateTime
@@ -144,14 +145,17 @@ model Recurring {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
-  category     Category      @relation(fields: [categoryId], references: [id])
-  account      BankAccount?  @relation(fields: [accountId], references: [id])
+  transfers    AccountTransfer[]
+  category     Category?         @relation(fields: [categoryId], references: [id])
+  account      BankAccount?      @relation("RecurringAccount", fields: [accountId], references: [id])
+  toAccount    BankAccount?      @relation("RecurringToAccount", fields: [toAccountId], references: [id])
 
   @@index([userId, isActive])
   @@index([userId, isActive, nextRunDate])
   @@index([userId, accountId])
+  @@index([userId, toAccountId])
 }
 
 model Goal {
@@ -239,7 +243,8 @@ model BankAccount {
   transfersTo   AccountTransfer[]    @relation("TransferToAccount")
   goals         Goal[]
   bills         RecurringBill[]
-  recurrings    Recurring[]
+  recurrings    Recurring[]      @relation("RecurringAccount")
+  recurringsTo  Recurring[]      @relation("RecurringToAccount")
 
   @@index([userId, status])
   @@index([userId, type])
@@ -286,13 +291,16 @@ model AccountTransfer {
   description   String
   notes         String?
   status        String   @default("COMPLETED") // "COMPLETED" | "CANCELLED"
+  recurringId   String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  from BankAccount @relation("TransferFromAccount", fields: [fromAccountId], references: [id])
-  to   BankAccount @relation("TransferToAccount", fields: [toAccountId], references: [id])
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  from      BankAccount @relation("TransferFromAccount", fields: [fromAccountId], references: [id])
+  to        BankAccount @relation("TransferToAccount", fields: [toAccountId], references: [id])
+  recurring Recurring?  @relation(fields: [recurringId], references: [id])
 
+  @@unique([recurringId, date])
   @@index([userId, date])
   @@index([userId, fromAccountId])
   @@index([userId, toAccountId])

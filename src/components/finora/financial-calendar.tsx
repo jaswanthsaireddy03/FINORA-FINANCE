@@ -31,7 +31,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import type { CalendarDay, SavingsEntry, Transaction } from "@/lib/types";
+import type { CalendarDay, RecurringType, SavingsEntry, Transaction } from "@/lib/types";
 import {
   ArrowLeftRight, CalendarDays, ChevronLeft, ChevronRight, MousePointerClick, PiggyBank,
   Receipt, Repeat,
@@ -42,7 +42,7 @@ const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 interface RecurringMarker {
   description: string;
   amount: number;
-  type: "INCOME" | "EXPENSE";
+  type: RecurringType;
 }
 
 /** True below the sm breakpoint (640px) — the width where calendar cells are
@@ -512,11 +512,23 @@ function DaySheet({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[0.8rem] font-medium leading-tight">{r.description}</span>
-                      <span className="mt-0.5 block text-[0.65rem] leading-tight text-muted-foreground">Recurring {r.type === "INCOME" ? "income" : "expense"} · scheduled</span>
+                      <span className="mt-0.5 block text-[0.65rem] leading-tight text-muted-foreground">
+                        {r.type === "INCOME"
+                          ? "Recurring income · scheduled"
+                          : r.type === "TRANSFER"
+                            ? "Recurring transfer · scheduled"
+                            : "Recurring expense · scheduled"}
+                      </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className={cn("block text-[0.85rem] font-bold leading-tight finora-numeric", r.type === "INCOME" ? "text-income" : "text-expense")}>
-                        {r.type === "INCOME" ? "+" : "−"}{fin.money(r.amount)}
+                      <span
+                        className={cn(
+                          "block text-[0.85rem] font-bold leading-tight finora-numeric",
+                          r.type === "INCOME" ? "text-income" : r.type === "TRANSFER" ? "text-primary" : "text-expense"
+                        )}
+                      >
+                        {r.type === "INCOME" ? "+" : r.type === "TRANSFER" ? "" : "−"}
+                        {fin.money(r.amount)}
                       </span>
                       <span className="mt-0.5 block text-[0.6rem] uppercase tracking-wide text-muted-foreground">Due</span>
                     </span>

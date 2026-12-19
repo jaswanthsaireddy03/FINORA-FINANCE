@@ -17,7 +17,19 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { CalendarClock, ChevronLeft, ChevronRight, Landmark, Pause, Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
+import {
+  ArrowLeftRight,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  Landmark,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Repeat,
+  Trash2,
+} from "lucide-react";
 
 const PAGE_SIZE = 4;
 
@@ -46,6 +58,7 @@ export function RecurringSection() {
         notes: r.notes,
         categoryId: r.categoryId,
         accountId: r.accountId,
+        toAccountId: r.toAccountId,
         frequency: r.frequency,
         startDate: dateKey(r.startDate),
         isActive: !r.isActive,
@@ -60,7 +73,11 @@ export function RecurringSection() {
     if (!deleteTarget) return;
     try {
       const res = await deleteRecurring.mutateAsync(deleteTarget.id);
-      toast.success(`Recurring removed. ${res.transactionsKept} posted transaction${res.transactionsKept === 1 ? "" : "s"} kept in your ledger.`);
+      toast.success(
+        `Recurring removed. ${res.transactionsKept} posted ${
+          deleteTarget.type === "TRANSFER" ? "transfer" : "transaction"
+        }${res.transactionsKept === 1 ? "" : "s"} kept in your history.`
+      );
       setDeleteTarget(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not delete the recurring transaction.");
@@ -139,22 +156,54 @@ export function RecurringSection() {
               <div className="min-w-0">
                 <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <p className="min-w-0 truncate text-xs sm:text-sm font-semibold">{r.description}</p>
-                  <span className={cn("shrink-0 text-xs sm:text-sm font-bold finora-numeric", r.type === "INCOME" ? "text-income" : "text-expense")}>
-                    {r.type === "INCOME" ? "+" : "−"}{fin.money(r.amount)}
+                  <span
+                    className={cn(
+                      "shrink-0 text-xs sm:text-sm font-bold finora-numeric",
+                      r.type === "INCOME"
+                        ? "text-income"
+                        : r.type === "TRANSFER"
+                          ? "text-primary"
+                          : "text-expense"
+                    )}
+                  >
+                    {r.type === "INCOME" ? "+" : r.type === "TRANSFER" ? "" : "−"}
+                    {fin.money(r.amount)}
                   </span>
                 </div>
 
                 <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
-                    <CategoryBadge category={r.category} />
+                    {r.type === "TRANSFER" ? (
+                      <Badge
+                        variant="secondary"
+                        className="rounded-full gap-1 bg-primary/12 text-primary border-primary/25 text-[0.6rem] sm:text-[0.62rem]"
+                      >
+                        <ArrowLeftRight size={9} /> Transfer
+                      </Badge>
+                    ) : (
+                      r.category && <CategoryBadge category={r.category} />
+                    )}
                     <Badge variant="secondary" className="rounded-full gap-1 bg-primary/10 text-primary border-primary/25 text-[0.6rem] sm:text-[0.62rem]">
                       <Repeat size={9} /> {FREQUENCY_LABELS[r.frequency]}
                     </Badge>
-                    {r.accountName && (
-                      <Badge variant="secondary" className="max-w-[140px] rounded-full gap-1 bg-muted/70 text-foreground/80 border-border text-[0.6rem] sm:text-[0.62rem]">
+                    {r.type === "TRANSFER" && r.accountName && r.toAccountName ? (
+                      <Badge
+                        variant="secondary"
+                        className="max-w-[180px] rounded-full gap-1 bg-muted/70 text-foreground/80 border-border text-[0.6rem] sm:text-[0.62rem]"
+                        title={`${r.accountName} → ${r.toAccountName}`}
+                      >
                         <Landmark size={9} className="shrink-0 text-muted-foreground" />
-                        <span className="truncate">{r.accountName}</span>
+                        <span className="truncate">
+                          {r.accountName} → {r.toAccountName}
+                        </span>
                       </Badge>
+                    ) : (
+                      r.accountName && (
+                        <Badge variant="secondary" className="max-w-[140px] rounded-full gap-1 bg-muted/70 text-foreground/80 border-border text-[0.6rem] sm:text-[0.62rem]">
+                          <Landmark size={9} className="shrink-0 text-muted-foreground" />
+                          <span className="truncate">{r.accountName}</span>
+                        </Badge>
+                      )
                     )}
                     {!r.isActive && (
                       <Badge variant="secondary" className="rounded-full bg-muted text-muted-foreground border-border text-[0.6rem] sm:text-[0.62rem]">
@@ -231,7 +280,11 @@ export function RecurringSection() {
         open={!!deleteTarget}
         onOpenChange={(o) => !o && setDeleteTarget(null)}
         title={`Remove "${deleteTarget?.description}"?`}
-        description="Future postings stop. Transactions already posted stay in your ledger as history."
+        description={
+          deleteTarget?.type === "TRANSFER"
+            ? "Future transfers stop. Transfers already posted stay in your history."
+            : "Future postings stop. Transactions already posted stay in your ledger as history."
+        }
         confirmLabel="Remove Recurring"
         onConfirm={() => void confirmDelete()}
         loading={deleteRecurring.isPending}
