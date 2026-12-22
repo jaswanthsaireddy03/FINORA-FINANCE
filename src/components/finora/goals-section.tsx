@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useGoals } from "@/lib/hooks";
+import { useFinoraStore } from "@/lib/store";
 import type { Goal } from "@/lib/types";
 import { safeDiv } from "@/lib/format";
 import { EmptyState, SectionCard, useFin } from "@/components/finora/shared";
@@ -23,6 +23,7 @@ export function GoalsSection() {
   const [fundGoal, setFundGoal] = useState<Goal | null>(null);
   const [fundOpen, setFundOpen] = useState(false);
   const fin = useFin();
+  const setView = useFinoraStore((s) => s.setView);
 
   const list = goals ?? [];
 
@@ -32,8 +33,8 @@ export function GoalsSection() {
       title="Savings Goals"
       description="Allocated savings, tracked separately from balances"
       actions={
-        <Button size="sm" variant="outline" className="max-sm:w-full" asChild>
-          <Link href="/savings">Manage</Link>
+        <Button size="sm" variant="outline" className="max-sm:w-full" onClick={() => setView("savings")}>
+          Manage
         </Button>
       }
     >
